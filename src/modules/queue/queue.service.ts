@@ -1,169 +1,109 @@
-import { AppError } from "../../common/errors/appError.js";
-import { prisma } from "../../common/prisma.js";
-import { TicketStatus } from "../../common/types/enums.types.js";
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { PrismaService } from '../../core/prisma/prisma.service.js';
 
-type queueMetricsType = {
-  orgId: string;
-  serviceId: string;
-  date: Date;
-  totalTicketsDisbursed: number;
-  noOfTicketsServed: number;
-  noOfnoShowTickets: number;
-  totalInQueue: number;
-  peopleWaiting: number;
-  avgWaitTimeInMins: number;
-};
+@Injectable()
+export class QueueService {
+  constructor(private readonly prisma: PrismaService) {}
 
-type queueSnapshot = {
-  serviceName: string;
-  waitingCount: number;
-  completedCount: number;
-  status: string;
-};
+  async serviceQueueLiveStatus(orgId: string, serviceId: string) {
+    const service = await this.prisma.service.findUnique({
+      where: { id: serviceId },
+    });
 
-export const serviceQueueLiveStatus = async (
-  orgId: string,
-  serviceId: string,
-) => {
-  // Verify Service belongs to organization
-  const service = await prisma.service.findUnique({
-    where: { id: serviceId }
-  });
-
-  if (!service || service?.orgId !== orgId) {
-    throw new AppError("Service not found for this organization", 404);
-  }
-
-  const pendingTickets = await prisma.ticket.findMany({
-    where: {
-      AND: [{ orgId }, { serviceId }, { status: TicketStatus.PENDING }],
-    },
-    orderBy: { createdAt: "asc" },
-    select: { id: true, ticketNo: true, source: true, createdAt: true },
-  });
-
-  const ongoingTicket = await prisma.ticket.findMany({
-    where: {
-      AND: [{ orgId }, { serviceId }, { status: TicketStatus.ONGOING }],
-    },
-    orderBy: { createdAt: "asc" },
-    select: { id: true, ticketNo: true, createdAt: true, handledAt: true },
-  });
-
-  const completedTickets = await prisma.ticket.findMany({
-    where: {
-      AND: [
-        { orgId },
-        { serviceId },
-        { status: { in: [TicketStatus.COMPLETED || TicketStatus.NO_SHOW] } },
-      ],
-    },
-    orderBy: { createdAt: "desc" },
-    take: 5,
-    select: {
-      id: true,
-      ticketNo: true,
-      waitTime: true,
-      createdAt: true,
-      completedAt: true,
-    },
-  });
-
-  // ==== QUEUE STATUS ====
-  const today = new Date();
-  today.setUTCHours(0, 0, 0, 0);
-
-  const queueStatus = await prisma.queueRecord.findUnique({
-    where: {
-      orgId_serviceId_date: { orgId, serviceId, date: today },
-    },
-  });
-
-  let queueMetrics: queueMetricsType = {
-    orgId,
-    serviceId,
-    date: today,
-    totalTicketsDisbursed: 0,
-    noOfTicketsServed: 0,
-    noOfnoShowTickets: 0,
-    totalInQueue: 0,
-    peopleWaiting: 0,
-    avgWaitTimeInMins: 0,
-  };
-
-  if (queueStatus) {
-    const totalInQueue =
-      queueStatus.totalTicketsDisbursed -
-      (queueStatus.noOfTicketsServed + queueStatus.noOfnoShowTickets);
-    const peopleWaiting = totalInQueue - ongoingTicket.length;
-
-    // Calculate Average Wait Time (in mins)
-    let avgWaitTimeInMins: number;
-    if (completedTickets.length === 0) {
-      avgWaitTimeInMins = 0;
-    } else {
-      const totalWaitTime = completedTickets.reduce((accumulator, ticket) => {
-        return accumulator + (ticket.waitTime || 0);
-      }, 0);
-
-      avgWaitTimeInMins = Math.round(totalWaitTime / completedTickets.length);
-
-      queueMetrics = {
-        ...queueStatus,
-        totalInQueue,
-        peopleWaiting,
-        avgWaitTimeInMins,
-      };
+    if (!service || service.orgId !== orgId) {
+      throw new NotFoundException('Service not found for this organization');
     }
+
+    const pendingTickets = await this.prisma.ticket.findMany({
+      where: { orgId, serviceId, status: 'pending' },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true, ticketNo: true, source: true, createdAt: true },
+    });
+    const ongoingTicket = await this.prisma.ticket.findMany({
+      where: { orgId, serviceId, status: 'ongoing' },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true, ticketNo: true, createdAt: true, handledAt: true },
+    });
+    const completedTickets = await this.prisma.ticket.findMany({
+      where: { orgId, serviceId, status: { in: ['completed', 'noShow'] } },
+      orderBy: { createdAt: 'desc' },
+      take: 5,
+      select: {
+        id: true,
+        ticketNo: true,
+        waitTime: true,
+        createdAt: true,
+        completedAt: true,
+      },
+    });
+
+    const date = new Date();
+    date.setUTCHours(0, 0, 0, 0);
+    const queueStatus = await this.prisma.queueRecord.findUnique({
+      where: { orgId_serviceId_date: { orgId, serviceId, date } },
+    });
+
+    const totalInQueue = queueStatus
+      ? queueStatus.totalTicketsDisbursed -
+        queueStatus.noOfTicketsServed -
+        queueStatus.noOfnoShowTickets
+      : 0;
+    const avgWaitTimeInMins =
+      completedTickets.length === 0
+        ? 0
+        : Math.round(
+            completedTickets.reduce(
+              (total, ticket) => total + (ticket.waitTime ?? 0),
+              0,
+            ) / completedTickets.length,
+          );
+    const queueMetrics = {
+      orgId,
+      serviceId,
+      date,
+      totalTicketsDisbursed: queueStatus?.totalTicketsDisbursed ?? 0,
+      noOfTicketsServed: queueStatus?.noOfTicketsServed ?? 0,
+      noOfnoShowTickets: queueStatus?.noOfnoShowTickets ?? 0,
+      totalInQueue,
+      peopleWaiting: totalInQueue - ongoingTicket.length,
+      avgWaitTimeInMins,
+    };
+
+    return { queueMetrics, pendingTickets, ongoingTicket, completedTickets };
   }
 
-  return {
-    queueMetrics,
-    pendingTickets,
-    ongoingTicket,
-    completedTickets,
-  };
-};
-
-export const overallQueueLiveStatus = async (orgId: string) => {
-  const today = new Date();
-  today.setUTCHours(0, 0, 0, 0);
-
-  const queueStatus = await prisma.queueRecord.findMany({
-    where: {
-      orgId,
-      date: today,
-    },
-    include: { service: { select: { name: true } } },
-  });
-
-  const activeQueue = queueStatus.length;
-  const completedToday = queueStatus.reduce((accumulator, service) => {
-    return accumulator + (service.noOfTicketsServed || 0);
-  }, 0);
-  const waitingCustomers = queueStatus.reduce((accumulator, service) => {
-    let waiting =
-      service.totalTicketsDisbursed -
-      (service.noOfTicketsServed + service.noOfnoShowTickets);
-    return accumulator + (waiting || 0);
-  }, 0);
-
-  const mappedQueueMetrics: queueSnapshot[] = queueStatus.map((item) => {
-    const serviceName = item.service.name;
-    const completedCount = item.noOfTicketsServed + item.noOfnoShowTickets;
-    const waitingCount = item.totalTicketsDisbursed - completedCount;
+  async overallQueueLiveStatus(orgId: string) {
+    const date = new Date();
+    date.setUTCHours(0, 0, 0, 0);
+    const queueStatus = await this.prisma.queueRecord.findMany({
+      where: { orgId, date },
+      include: { service: { select: { name: true } } },
+    });
+    const queueSnapshot = queueStatus.map((record) => {
+      const completedCount =
+        record.noOfTicketsServed + record.noOfnoShowTickets;
+      const waitingCount = record.totalTicketsDisbursed - completedCount;
+      return {
+        serviceName: record.service.name,
+        waitingCount,
+        completedCount,
+        status: waitingCount !== 0 ? 'active' : 'Inactive',
+      };
+    });
 
     return {
-      serviceName,
-      waitingCount,
-      completedCount,
-      status: (waitingCount !== 0 ? "active" : "Inactive"),
+      stats: {
+        activeQueue: queueStatus.length,
+        completedToday: queueStatus.reduce(
+          (total, record) => total + record.noOfTicketsServed,
+          0,
+        ),
+        waitingCustomers: queueSnapshot.reduce(
+          (total, record) => total + record.waitingCount,
+          0,
+        ),
+      },
+      queueSnapshot,
     };
-  });
-
-  const res = {
-    stats: { activeQueue, completedToday, waitingCustomers },
-    queueSnapshot: mappedQueueMetrics,
-  };
-  return res;
-};
+  }
+}

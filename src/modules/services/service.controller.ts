@@ -1,97 +1,78 @@
-import type { NextFunction, Request, Response } from "express";
-import * as serviceService from "./service.service.js";
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  Patch,
+  Post,
+  Req,
+} from '@nestjs/common';
+import type { AuthenticatedRequest } from '../../common/types/authenticated-request.js';
+import { CreateServiceDto } from './dto/create-service.dto.js';
+import { UpdateServiceDto } from './dto/update-service.dto.js';
+import { ServiceService } from './service.service.js';
 
-export const createService = async (
-  req: Request,
-  res: Response,
-  next: NextFunction,
-) => {
-  try {
-    const service = await serviceService.createService(
-      req.user?.orgId!,
-      req.body,
-    );
-    res.status(201).json({
-      status: "success",
-      message: "Service created successfully",
-      data: service,
-    });
-  } catch (error) {
-    next(error);
-  }
-};
+@Controller('service')
+export class ServiceController {
+  constructor(private readonly serviceService: ServiceService) {}
 
-export const getService = async (
-  req: Request,
-  res: Response,
-  next: NextFunction,
-) => {
-  try {
-    const service = await serviceService.getService(
-      req.params.id as string,
-      req.user?.orgId!,
-    );
-    res.status(200).json({
-      status: "success",
-      data: service,
-    });
-  } catch (error) {
-    next(error);
+  @Post()
+  async createService(
+    @Req() request: AuthenticatedRequest,
+    @Body() data: CreateServiceDto,
+  ) {
+    return {
+      status: 'success',
+      message: 'Service created successfully',
+      data: await this.serviceService.createService(request.user.orgId, data),
+    };
   }
-};
 
-export const getAllServices = async (
-  req: Request,
-  res: Response,
-  next: NextFunction,
-) => {
-  try {
-    const services = await serviceService.getAllServices(req.user?.orgId!);
-    res.status(200).json({
-      status: "success",
-      data: services,
-    });
-  } catch (error) {
-    next(error);
+  @Get()
+  async getAllServices(@Req() request: AuthenticatedRequest) {
+    return {
+      status: 'success',
+      data: await this.serviceService.getAllServices(request.user.orgId),
+    };
   }
-};
 
-export const updateService = async (
-  req: Request,
-  res: Response,
-  next: NextFunction,
-) => {
-  try {
-    const service = await serviceService.updateService(
-      req.params.id as string,
-      req.user?.orgId!,
-      req.body,
-    );
-    res.status(200).json({
-      status: "success",
-      message: "Service updated successfully",
-      data: service,
-    });
-  } catch (error) {
-    next(error);
+  @Get(':id')
+  async getService(
+    @Req() request: AuthenticatedRequest,
+    @Param('id') id: string,
+  ) {
+    return {
+      status: 'success',
+      data: await this.serviceService.getService(id, request.user.orgId),
+    };
   }
-};
 
-export const deleteService = async (
-  req: Request,
-  res: Response,
-  next: NextFunction,
-) => {
-  try {
-    await serviceService.deleteService(
-      req.params.id as string,
-      req.user?.orgId!,
-    );
-    res.status(200).json({
-      status: "success",
-      message: "Service deleted successfully",
-    });
-  } catch (error) {
-    next(error);
+  @Patch(':id/edit')
+  async updateService(
+    @Req() request: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Body() data: UpdateServiceDto,
+  ) {
+    return {
+      status: 'success',
+      message: 'Service updated successfully',
+      data: await this.serviceService.updateService(
+        id,
+        request.user.orgId,
+        data,
+      ),
+    };
   }
-};
+
+  @Delete(':id/delete')
+  @HttpCode(200)
+  async deleteService(
+    @Req() request: AuthenticatedRequest,
+    @Param('id') id: string,
+  ) {
+    await this.serviceService.deleteService(id, request.user.orgId);
+    return { status: 'success', message: 'Service deleted successfully' };
+  }
+}

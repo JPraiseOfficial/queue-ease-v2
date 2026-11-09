@@ -1,197 +1,203 @@
-import { AppError } from "../../common/errors/appError.js";
-import { prisma } from "../../common/prisma.js";
 import {
-  TicketStatus,
-  type TicketStatusType,
-} from "../../common/types/enums.types.js";
-import type { AuthTokenPayload } from "../../common/types/jwt.type.js";
-import { processQueuePrediction } from "../../integrations/ml-prediction/prediction.service.js";
-import type { createTicketDto, ticketCompletedDto } from "./ticket.schema.js";
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
+import { PrismaService } from '../../core/prisma/prisma.service.js';
+import type { AuthenticatedUser } from '../../common/types/authenticated-request.js';
+import { MlPredictionService } from '../ml-prediction/ml-prediction.service.js';
+import { CompleteTicketDto } from './dto/complete-ticket.dto.js';
+import { CreateTicketDto } from './dto/create-ticket.dto.js';
 
-export const getOrgServices = async (orgCode: string) => {
-  const organization = await prisma.organization.findUnique({
-    where: { orgCode },
-    select: {
-      id: true,
-      name: true,
-      orgCode: true,
-      location: true,
-      services: { select: { id: true, name: true }, orderBy: { name: "asc" } },
-    },
-  });
-  return organization;
-};
+@Injectable()
+export class TicketService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly predictionService: MlPredictionService,
+  ) {}
 
-export const createTicket = async (data: createTicketDto) => {
-  const service = await prisma.service.findUnique({
-    where: { id: data.serviceId, orgId: data.orgId },
-    include: { organization: { select: { name: true, availability: true } } },
-  });
-
-  if (!service) {
-    throw new AppError("Service not found for this organization", 404);
-  }
-
-  // Get Predictions from Model
-  const prediction = await processQueuePrediction(data.orgId, {
-    timestamp: new Date().toISOString(),
-    facilityModel:
-      service.organization.availability === "always_open"
-        ? "Continuous_24_7"
-        : "Standard_9to5",
-    facilityName: service.organization.name,
-    bookingSource: data.source,
-    phoneNumber: data.phone,
-  });
-
-  const today = new Date();
-  today.setUTCHours(0, 0, 0, 0); // set to UTC midnight for consistency
-
-  // Update queue Stats
-  const result = await prisma.$transaction(async (tx) => {
-    const queueStatus = await tx.queueRecord.upsert({
-      where: {
-        orgId_serviceId_date: {
-          orgId: data.orgId,
-          serviceId: data.serviceId,
-          date: today,
+  async getOrgServices(orgCode: string) {
+    const organization = await this.prisma.organization.findUnique({
+      where: { orgCode },
+      select: {
+        id: true,
+        name: true,
+        orgCode: true,
+        location: true,
+        services: {
+          select: { id: true, name: true },
+          orderBy: { name: 'asc' },
         },
       },
-      update: {
-        totalTicketsDisbursed: { increment: 1 },
-      },
-      create: {
-        orgId: data.orgId,
-        serviceId: data.serviceId,
-        date: today,
-        totalTicketsDisbursed: 1,
-      },
     });
-    const queueNum = queueStatus.totalTicketsDisbursed;
-    const paddedNum = queueNum.toString().padStart(3, "0");
-    const ticketNo = `${service.queuePrefix}-${paddedNum}`;
 
-    const ticket = await tx.ticket.create({
-      data: {
-        ...data,
-        ticketNo,
-        status: TicketStatus.PENDING,
-      },
+    if (!organization)
+      throw new NotFoundException("Organization doesn't exist");
+    if (organization.services.length === 0) {
+      throw new NotFoundException("Organization doesn't have any service");
+    }
+    return organization;
+  }
+
+  getServicesForOrganization(orgId: string) {
+    return this.prisma.service.findMany({
+      where: { orgId },
+      select: { id: true, name: true },
+      orderBy: { name: 'asc' },
     });
-    return { queueStatus, ticket };
-  });
-
-  // Calculate People in line
-  const peopleInLine =
-    result.queueStatus.totalTicketsDisbursed -
-    (result.queueStatus.noOfTicketsServed +
-      result.queueStatus.noOfnoShowTickets) -
-    1;
-  const estimatedWaitTIme =
-    prediction.estimatedWaitRawMinutes || service.avgTime * peopleInLine;
-
-  return {
-    ...result.ticket,
-    peopleInLine,
-    estimatedWaitTIme,
-  };
-};
-
-export const serveNext = async (staff: AuthTokenPayload) => {
-  if (staff.serviceId === null) {
-    return new AppError("Invalid Service Id", 400);
-  }
-  const ticket = await prisma.ticket.findFirst({
-    where: {
-      orgId: staff.orgId,
-      serviceId: staff.serviceId,
-      status: TicketStatus.PENDING,
-    },
-    orderBy: {
-      createdAt: "asc",
-    },
-  });
-
-  if (!ticket) {
-    throw new AppError("No pending tickets found in the queue.", 404);
   }
 
-  const waitTime =
-    Math.floor(Date.now() - new Date(ticket.createdAt!).getTime()) /
-    (1000 * 60);
+  async createTicket(data: CreateTicketDto) {
+    const service = await this.prisma.service.findUnique({
+      where: { id: data.serviceId, orgId: data.orgId },
+      include: { organization: { select: { name: true, availability: true } } },
+    });
+    if (!service) {
+      throw new NotFoundException('Service not found for this organization');
+    }
 
-  const updatedTicket = await prisma.ticket.update({
-    where: { id: ticket.id },
-    data: {
-      status: TicketStatus.ONGOING,
-      handledByStaff: staff.id,
-      handledAt: new Date(),
-      waitTime,
-    },
-  });
-
-  return updatedTicket;
-};
-
-export const ticketCompleted = async (
-  staff: AuthTokenPayload,
-  data: ticketCompletedDto,
-) => {
-  const ticket = await prisma.ticket.findUnique({
-    where: { id: data.ticketId },
-  });
-
-  // Restricts closure of tickets out of scope of staff assignments
-  if (
-    !ticket ||
-    ticket.orgId !== staff.orgId ||
-    ticket.serviceId !== staff.serviceId
-  ) {
-    throw new AppError("Ticket not found", 404);
-  }
-
-  if (ticket.status !== TicketStatus.ONGOING) {
-    throw new AppError(
-      "Ticket must be in ONGOING status to be completed.",
-      422,
+    const prediction = await this.predictionService.processQueuePrediction(
+      data.orgId,
+      {
+        timestamp: new Date().toISOString(),
+        facilityModel:
+          service.organization.availability === 'always_open'
+            ? 'Continuous_24_7'
+            : 'Standard_9to5',
+        facilityName: service.organization.name,
+        bookingSource: data.source,
+        phoneNumber: data.phone,
+      },
     );
+    const date = new Date();
+    date.setUTCHours(0, 0, 0, 0);
+
+    const result = await this.prisma.$transaction(async (transaction) => {
+      const queueStatus = await transaction.queueRecord.upsert({
+        where: {
+          orgId_serviceId_date: {
+            orgId: data.orgId,
+            serviceId: data.serviceId,
+            date,
+          },
+        },
+        update: { totalTicketsDisbursed: { increment: 1 } },
+        create: {
+          orgId: data.orgId,
+          serviceId: data.serviceId,
+          date,
+          totalTicketsDisbursed: 1,
+        },
+      });
+
+      const ticketNo = `${service.queuePrefix}-${queueStatus.totalTicketsDisbursed
+        .toString()
+        .padStart(3, '0')}`;
+      const ticket = await transaction.ticket.create({
+        data: {
+          name: data.name,
+          phone: data.phone,
+          orgId: data.orgId,
+          serviceId: data.serviceId,
+          source: data.source,
+          ticketNo,
+          status: 'pending',
+        },
+      });
+      return { queueStatus, ticket };
+    });
+
+    const peopleInLine =
+      result.queueStatus.totalTicketsDisbursed -
+      result.queueStatus.noOfTicketsServed -
+      result.queueStatus.noOfnoShowTickets -
+      1;
+    return {
+      ...result.ticket,
+      peopleInLine,
+      estimatedWaitTIme:
+        'estimatedWaitRawMinutes' in prediction &&
+        prediction.estimatedWaitRawMinutes
+          ? prediction.estimatedWaitRawMinutes
+          : service.avgTime * peopleInLine,
+    };
   }
 
-  if (ticket.handledByStaff !== staff.id) {
-    throw new AppError("You are not currently serving this ticket.", 422);
-  }
-  const timeSpent =
-    Math.floor(Date.now() - new Date(ticket.handledAt!).getTime()) / 1000 / 60;
-
-  const updatedTicket = await prisma.ticket.update({
-    where: { id: data.ticketId },
-    data: {
-      status: data.status,
-      completedAt: new Date(),
-      timeSpent,
-    },
-  });
-
-  const today = new Date();
-  today.setUTCHours(0, 0, 0, 0);
-
-  const updateField =
-    data.status === TicketStatus.COMPLETED
-      ? "noOfTicketsServed"
-      : "noOfnoShowTickets";
-
-  await prisma.queueRecord.update({
-    where: {
-      orgId_serviceId_date: {
+  async serveNext(staff: AuthenticatedUser) {
+    if (!staff.serviceId) throw new BadRequestException('Invalid Service Id');
+    const ticket = await this.prisma.ticket.findFirst({
+      where: {
         orgId: staff.orgId,
         serviceId: staff.serviceId,
-        date: today,
+        status: 'pending',
       },
-    },
-    data: {
-      [updateField]: { increment: 1 },
-    },
-  });
+      orderBy: { createdAt: 'asc' },
+    });
+    if (!ticket) {
+      throw new NotFoundException('No pending tickets found in the queue.');
+    }
 
-  return updatedTicket;
-};
+    const waitTime = Math.floor(
+      (Date.now() - ticket.createdAt.getTime()) / (1000 * 60),
+    );
+    return this.prisma.ticket.update({
+      where: { id: ticket.id },
+      data: {
+        status: 'ongoing',
+        handledByStaff: staff.id,
+        handledAt: new Date(),
+        waitTime,
+      },
+    });
+  }
+
+  async ticketCompleted(staff: AuthenticatedUser, data: CompleteTicketDto) {
+    if (!staff.serviceId) throw new BadRequestException('Invalid Service Id');
+    const ticket = await this.prisma.ticket.findUnique({
+      where: { id: data.ticketId },
+    });
+    if (
+      !ticket ||
+      ticket.orgId !== staff.orgId ||
+      ticket.serviceId !== staff.serviceId
+    ) {
+      throw new NotFoundException('Ticket not found');
+    }
+    if (ticket.status !== 'ongoing') {
+      throw new UnprocessableEntityException(
+        'Ticket must be in ONGOING status to be completed.',
+      );
+    }
+    if (ticket.handledByStaff !== staff.id) {
+      throw new UnprocessableEntityException(
+        'You are not currently serving this ticket.',
+      );
+    }
+
+    const timeSpent = Math.floor(
+      (Date.now() - ticket.handledAt!.getTime()) / 1000 / 60,
+    );
+    const updatedTicket = await this.prisma.ticket.update({
+      where: { id: data.ticketId },
+      data: { status: data.status, completedAt: new Date(), timeSpent },
+    });
+
+    const date = new Date();
+    date.setUTCHours(0, 0, 0, 0);
+    await this.prisma.queueRecord.update({
+      where: {
+        orgId_serviceId_date: {
+          orgId: staff.orgId,
+          serviceId: staff.serviceId,
+          date,
+        },
+      },
+      data:
+        data.status === 'completed'
+          ? { noOfTicketsServed: { increment: 1 } }
+          : { noOfnoShowTickets: { increment: 1 } },
+    });
+    return updatedTicket;
+  }
+}

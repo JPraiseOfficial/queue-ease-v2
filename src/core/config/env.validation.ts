@@ -1,0 +1,89 @@
+import { plainToInstance } from 'class-transformer';
+import {
+  IsEnum,
+  IsNotEmpty,
+  IsNumber,
+  IsOptional,
+  IsString,
+  IsUrl,
+  Max,
+  Min,
+  validateSync,
+} from 'class-validator';
+
+enum Environment {
+  Development = 'development',
+  Production = 'production',
+  Test = 'test',
+  Provision = 'provision',
+}
+
+export class EnvironmentVariables {
+  @IsEnum(Environment)
+  @IsOptional()
+  NODE_ENV: Environment = Environment.Development;
+
+  @IsNumber()
+  @Min(0)
+  @Max(65535)
+  @IsOptional()
+  PORT: number = 3000;
+
+  @IsString()
+  @IsNotEmpty()
+  JWT_SECRET: string;
+
+  @IsString()
+  @IsNotEmpty()
+  BCRYPT_SALT: string;
+
+  @IsUrl({ require_tld: false })
+  @IsNotEmpty()
+  ML_ENGINE_URL: string;
+
+  @IsUrl({ require_tld: false })
+  @IsOptional()
+  APP_URL: string = 'http://localhost:3000';
+
+  @IsString()
+  @IsNotEmpty()
+  BREVO_API_KEY: string;
+
+  @IsString()
+  @IsOptional()
+  BREVO_SENDER: string = 'QueueEase';
+
+  @IsString()
+  @IsNotEmpty()
+  WHATSAPP_TOKEN: string;
+
+  @IsNumber()
+  @IsNotEmpty()
+  WHATSAPP_PHONE_NUMBER_ID: number;
+
+  @IsString()
+  @IsNotEmpty()
+  WHATSAPP_BUSINESS_ACCOUNT_ID: string;
+
+  @IsString()
+  @IsNotEmpty()
+  WHATSAPP_VERIFY_TOKEN: string;
+}
+
+export function validate(config: Record<string, unknown>) {
+  const validatedConfig = plainToInstance(EnvironmentVariables, config, {
+    enableImplicitConversion: true,
+  });
+  const errors = validateSync(validatedConfig, {
+    skipMissingProperties: false,
+  });
+
+  if (errors.length > 0) {
+    const messages = errors
+      .map((error) => Object.values(error.constraints ?? {}).join(', '))
+      .join('; ');
+    throw new Error(`Config validation error: ${messages}`);
+  }
+
+  return validatedConfig;
+}

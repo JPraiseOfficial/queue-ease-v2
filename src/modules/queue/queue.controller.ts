@@ -1,26 +1,31 @@
-import type { Request, Response, NextFunction } from "express";
-import * as queueService from "./queue.service.js";
-  
-  export const serviceQueueLiveStatus = async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const { serviceId } = req.params;
-      const serviceQueueStatus = await queueService.serviceQueueLiveStatus(
-        req.user?.orgId!,
-        serviceId as string,
-      );
-      res.status(200).json({ success: true, data: serviceQueueStatus });
-    } catch (error) {
-      next(error);
-    }
+import { Controller, Get, Param, Req } from '@nestjs/common';
+import type { AuthenticatedRequest } from '../../common/types/authenticated-request.js';
+import { ServiceIdParamDto } from './dto/service-id-param.dto.js';
+import { QueueService } from './queue.service.js';
+
+@Controller('queue')
+export class QueueController {
+  constructor(private readonly queueService: QueueService) {}
+
+  @Get('overall-status')
+  async overallQueueLiveStatus(@Req() request: AuthenticatedRequest) {
+    return {
+      success: true,
+      data: await this.queueService.overallQueueLiveStatus(request.user.orgId),
+    };
   }
 
-    export const overallQueueLiveStatus = async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const overallQueueStatus = await queueService.overallQueueLiveStatus(
-        req.user?.orgId!,
-      );
-      res.status(200).json({ success: true, data: overallQueueStatus });
-    } catch (error) {
-      next(error);
-    }
+  @Get('status/:serviceId')
+  async serviceQueueLiveStatus(
+    @Req() request: AuthenticatedRequest,
+    @Param() params: ServiceIdParamDto,
+  ) {
+    return {
+      success: true,
+      data: await this.queueService.serviceQueueLiveStatus(
+        request.user.orgId,
+        params.serviceId,
+      ),
+    };
   }
+}

@@ -1,188 +1,191 @@
-import bcrypt from "bcryptjs";
-import jwt from "jsonwebtoken";
-import { prisma } from "../../common/prisma.js";
-import { AppError } from "../../common/errors/appError.js";
-import type {
-  CreateStaffDto,
-  UpdateStaffDto,
-  ChangeRoleDto,
-} from "./staff.schema.js";
-import { UserRole, type UserRoleType } from "../../common/types/enums.types.js";
-import { ENV } from "../../config/env.js";
-import { removeUndefined } from "../../common/utils/utils.js";
-import { sendVerificationEmail } from "../../common/utils/email.service.js";
+import {
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import axios from 'axios';
+import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
+import { PrismaService } from '../../core/prisma/prisma.service.js';
+import type { AuthenticatedUser } from '../../common/types/authenticated-request.js';
+import { ChangeRoleDto } from './dto/change-role.dto.js';
+import { CreateStaffDto } from './dto/create-staff.dto.js';
+import { UpdateStaffDto } from './dto/update-staff.dto.js';
 
-export const createStaff = async (orgId: string, data: CreateStaffDto) => {
-  const existingStaff = await prisma.staff.findFirst({
-    where: { OR: [{ email: data.email }, { phone: data.phone }] },
-  });
+@Injectable()
+export class StaffService {
+  constructor(private readonly prisma: PrismaService) {}
 
-  if (existingStaff) {
-    throw new AppError("Staff Email or Phone already exists", 409);
+  async createStaff(orgId: string, data: CreateStaffDto) {
+    const existingStaff = await this.prisma.staff.findFirst({
+      where: { OR: [{ email: data.email }, { phone: data.phone }] },
+    });
+    if (existingStaff) {
+      throw new ConflictException('Staff Email or Phone already exists');
+    }
+
+    const service = await this.prisma.service.findUnique({
+      where: { id: data.serviceId },
+    });
+    if (!service || service.orgId !== orgId) {
+      throw new NotFoundException('Service not found for organization!');
+    }
+
+    const saltRounds = Number(process.env.BCRYPT_SALT ?? 10);
+    if (!Number.isInteger(saltRounds) || saltRounds < 4) {
+      throw new Error('BCRYPT_SALT must be an integer of at least 4');
+    }
+    const { password, ...staffData } = data;
+    const staff = await this.prisma.staff.create({
+      data: {
+        ...staffData,
+        password: await bcrypt.hash(password, saltRounds),
+        orgId,
+      },
+    });
+    return this.withoutPassword(staff);
   }
 
-  // Check if service belongs to organization
-  const serviceExists = await prisma.service.findUnique({
-    where: { id: data.serviceId },
-  });
-
-  if (!serviceExists || serviceExists.orgId !== orgId) {
-    throw new AppError("Service not found for organization!", 404);
+  async getAllStaff(orgId: string) {
+    const staff = await this.prisma.staff.findMany({
+      where: { orgId },
+      include: { service: true },
+    });
+    return staff.map((member) => this.withoutPassword(member));
   }
 
-  const hashedPassword = await bcrypt.hash(data.password, ENV.BCRYPT_SALT);
+  async getStaff(id: string, orgId: string) {
+    const staff = await this.prisma.staff.findUnique({
+      where: { id },
+      include: { service: true },
+    });
+    if (!staff) throw new NotFoundException('Staff not found');
+    if (staff.orgId !== orgId)
+      throw new ForbiddenException('Unauthorized access');
+    return this.withoutPassword(staff);
+  }
 
-  const staff = await prisma.staff.create({
-    data: {
-      ...data,
-      password: hashedPassword,
-      orgId,
-      role: data.role || UserRole.STAFF,
-    },
-  });
+  async updateStaff(id: string, user: AuthenticatedUser, data: UpdateStaffDto) {
+    const target = await this.prisma.staff.findUnique({ where: { id } });
+    if (!target) throw new NotFoundException('Staff not found');
+    if (target.orgId !== user.orgId) {
+      throw new ForbiddenException('Unauthorized access');
+    }
+    if (
+      user.role === 'admin' &&
+      user.id !== target.id &&
+      target.role !== 'staff'
+    ) {
+      throw new ForbiddenException(
+        'Admin cannot edit profile of another Admin or Owner',
+      );
+    }
 
-  const { password, ...staffWithoutPassword } = staff;
-  return staffWithoutPassword;
-};
+    const changedEmail =
+      data.email !== undefined && data.email !== target.email
+        ? data.email
+        : undefined;
+    const ownerOrAdmin = target.role === 'owner' || target.role === 'admin';
+    const updateData: UpdateStaffDto & { isEmailVerified?: boolean } =
+      Object.assign({}, data);
 
-export const getAllStaff = async (orgId: string) => {
-  const staffs = await prisma.staff.findMany({
-    where: { orgId },
-    include: { service: true },
-  });
+    if (changedEmail !== undefined && ownerOrAdmin) {
+      await this.sendVerificationEmail(
+        changedEmail,
+        target.name,
+        jwt.sign(
+          { id: target.id },
+          this.requiredEnvironmentVariable('JWT_SECRET'),
+          { expiresIn: '24h' },
+        ),
+      );
+      updateData.isEmailVerified = false;
+    }
 
-  return staffs.map((staff) => {
-    const { password, ...staffWithoutPassword } = staff;
+    const updated = await this.prisma.staff.update({
+      where: { id },
+      data: updateData,
+    });
+    return this.withoutPassword(updated);
+  }
+
+  async deleteStaff(id: string, user: AuthenticatedUser): Promise<void> {
+    const target = await this.prisma.staff.findUnique({ where: { id } });
+    if (!target) throw new NotFoundException('Staff not found');
+    if (target.orgId !== user.orgId) {
+      throw new ForbiddenException('Unauthorized access');
+    }
+    if (user.role === 'admin' && target.role !== 'staff') {
+      throw new ForbiddenException(
+        'Admin cannot delete another Admin or Owner',
+      );
+    }
+    await this.prisma.staff.delete({ where: { id } });
+  }
+
+  async viewProfile(id: string) {
+    const staff = await this.prisma.staff.findUnique({
+      where: { id },
+      include: { service: true },
+    });
+    if (!staff) throw new NotFoundException('Staff not found');
+    return this.withoutPassword(staff);
+  }
+
+  async changeRole(id: string, user: AuthenticatedUser, data: ChangeRoleDto) {
+    const target = await this.prisma.staff.findUnique({ where: { id } });
+    if (!target) throw new NotFoundException('Staff not found');
+    if (target.orgId !== user.orgId) {
+      throw new ForbiddenException('Unauthorized access');
+    }
+    if (user.role === 'admin' && target.role !== 'staff') {
+      throw new ForbiddenException("Admin cannot change owner's role");
+    }
+    const updated = await this.prisma.staff.update({
+      where: { id },
+      data: { role: data.role },
+    });
+    return this.withoutPassword(updated);
+  }
+
+  private withoutPassword<T extends { password: string }>(staff: T) {
+    const { password: _password, ...staffWithoutPassword } = staff;
     return staffWithoutPassword;
-  });
-};
+  }
 
-export const getStaff = async (id: string, orgId: string) => {
-  const staff = await prisma.staff.findUnique({
-    where: { id },
-    include: { service: true },
-  });
+  private async sendVerificationEmail(
+    email: string,
+    name: string,
+    token: string,
+  ): Promise<void> {
+    const appUrl = this.requiredEnvironmentVariable('APP_URL');
+    const sender = this.requiredEnvironmentVariable('BREVO_SENDER');
+    const apiKey = this.requiredEnvironmentVariable('BREVO_API_KEY');
+    const verificationLink = `${appUrl}/api/auth/verify-email?token=${token}`;
 
-  if (!staff) throw new AppError("Staff not found", 404);
-  if (staff.orgId !== orgId) throw new AppError("Unauthorized access", 403);
-
-  const { password, ...staffWithoutPassword } = staff;
-  return staffWithoutPassword;
-};
-
-export const updateStaff = async (
-  id: string,
-  user: { id: string; role: UserRoleType; orgId: string },
-  data: UpdateStaffDto,
-) => {
-  const targetStaff = await prisma.staff.findUnique({ where: { id } });
-
-  if (!targetStaff) throw new AppError("Staff not found", 404);
-  if (targetStaff.orgId !== user.orgId)
-    throw new AppError("Unauthorized access", 403);
-
-  // Admin edit restrictions
-  if (
-    user.role === "admin" &&
-    user.id !== targetStaff.id &&
-    targetStaff.role !== UserRole.STAFF
-  ) {
-    throw new AppError(
-      "Admin cannot edit profile of another Admin or Owner",
-      403,
+    await axios.post(
+      'https://api.brevo.com/v3/smtp/email',
+      {
+        sender: { name: 'QueueEase', email: sender },
+        to: [{ email, name }],
+        subject: 'Verify your email address',
+        htmlContent: `<h2>Hi ${name},</h2><p>Please verify your email address using the link below:</p><a href="${verificationLink}">Verify Email</a><p>This link expires in 24 hours.</p>`,
+      },
+      {
+        headers: {
+          'Content-Type': 'application/json',
+          'api-key': apiKey,
+        },
+      },
     );
   }
 
-  const cleanData = removeUndefined(data);
-
-  // If email is changing and the staff is an owner or admin, force re-verification
-  const isEmailChanging =
-    cleanData.email && cleanData.email !== targetStaff.email;
-  const isOwnerOrAdmin =
-    targetStaff.role === UserRole.OWNER ||
-    targetStaff.role === UserRole.ADMIN;
-
-  let emailVerificationFields = {};
-
-  if (isEmailChanging && isOwnerOrAdmin) {
-    const emailVerifyToken = jwt.sign(
-  { id: targetStaff.id },
-  ENV.JWT_SECRET,
-  { expiresIn: "24h" }
-);
-
-emailVerificationFields = {
-  isEmailVerified: false,
-};
-
-    // Send verification email to new address
-    await sendVerificationEmail(
-      cleanData.email!,
-      targetStaff.name,
-      emailVerifyToken,
-    );
+  private requiredEnvironmentVariable(name: string): string {
+    const value = process.env[name];
+    if (!value) {
+      throw new Error(`Missing Environment Variable: ${name}`);
+    }
+    return value;
   }
-
-  const updatedStaff = await prisma.staff.update({
-    where: { id },
-    data: { ...cleanData, ...emailVerificationFields },
-  });
-
-  const { password, ...staffWithoutPassword } = updatedStaff;
-  return staffWithoutPassword;
-};
-
-export const deleteStaff = async (
-  id: string,
-  user: { id: string; role: string; orgId: string },
-) => {
-  const targetStaff = await prisma.staff.findUnique({ where: { id } });
-
-  if (!targetStaff) throw new AppError("Staff not found", 404);
-  if (targetStaff.orgId !== user.orgId)
-    throw new AppError("Unauthorized access", 403);
-
-  // Admin delete restrictions
-  if (user.role === "admin" && targetStaff.role !== UserRole.STAFF) {
-    throw new AppError("Admin cannot delete another Admin or Owner", 403);
-  }
-
-  await prisma.staff.delete({ where: { id } });
-};
-
-export const viewProfile = async (id: string) => {
-  const staff = await prisma.staff.findUnique({
-    where: { id },
-    include: { service: true },
-  });
-
-  if (!staff) throw new AppError("Staff not found", 404);
-
-  const { password, ...staffWithoutPassword } = staff;
-  return staffWithoutPassword;
-};
-
-export const changeRole = async (
-  id: string,
-  user: { id: string; role: UserRoleType; orgId: string },
-  data: ChangeRoleDto,
-) => {
-  const targetStaff = await prisma.staff.findUnique({ where: { id } });
-
-  if (!targetStaff) throw new AppError("Staff not found", 404);
-  if (targetStaff.orgId !== user.orgId)
-    throw new AppError("Unauthorized access", 403);
-
-  // Admin cannot change owner's role
-  if (user.role === "admin" && targetStaff.role !== "staff") {
-    throw new AppError("Admin cannot change owner's role", 403);
-  }
-
-  const updatedStaff = await prisma.staff.update({
-    where: { id },
-    data: { role: data.role },
-  });
-
-  const { password, ...staffWithoutPassword } = updatedStaff;
-  return staffWithoutPassword;
-};
+}

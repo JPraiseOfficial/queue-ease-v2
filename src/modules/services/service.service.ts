@@ -1,75 +1,74 @@
-import { prisma } from "../../common/prisma.js";
-import { AppError } from "../../common/errors/appError.js";
-import type { CreateServiceDto, UpdateServiceDto } from "./service.schema.js";
-import { removeUndefined } from "../../common/utils/utils.js";
+import {
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { PrismaService } from '../../core/prisma/prisma.service.js';
+import { CreateServiceDto } from './dto/create-service.dto.js';
+import { UpdateServiceDto } from './dto/update-service.dto.js';
 
-export const createService = async (orgId: string, data: CreateServiceDto) => {
-  const existingServiceCode = await prisma.service.findFirst({
-    where: { AND: [{ code: data.code }, { orgId }] },
-  });
+@Injectable()
+export class ServiceService {
+  constructor(private readonly prisma: PrismaService) {}
 
-  if (existingServiceCode) {
-    throw new AppError("Service with this code already exists", 409);
+  async createService(orgId: string, data: CreateServiceDto) {
+    const existingCode = await this.prisma.service.findFirst({
+      where: { code: data.code, orgId },
+    });
+    if (existingCode) {
+      throw new ConflictException('Service with this code already exists');
+    }
+
+    const existingPrefix = await this.prisma.service.findFirst({
+      where: { queuePrefix: data.queuePrefix, orgId },
+    });
+    if (existingPrefix) {
+      throw new ConflictException(
+        'Service with this queue prefix already exists',
+      );
+    }
+
+    return this.prisma.service.create({
+      data: {
+        name: data.name,
+        description: data.description,
+        code: data.code,
+        department: data.department,
+        queuePrefix: data.queuePrefix,
+        avgTime: data.avgTime,
+        dailyCapacity: data.dailyCapacity,
+        maxQueueSize: data.maxQueueSize,
+        openingTime: data.openingTime,
+        closingTime: data.closingTime,
+        openingDays: data.openingDays,
+        orgId,
+      },
+    });
   }
 
-  const existingQueuePrefix = await prisma.service.findFirst({
-    where: { AND: [{ code: data.queuePrefix }, { orgId }] },
-  });
-
-  if (existingQueuePrefix) {
-    throw new AppError("Service with this queue prefix already exists", 409);
+  async getService(id: string, orgId: string) {
+    const service = await this.prisma.service.findUnique({ where: { id } });
+    if (!service) throw new NotFoundException('Service not found');
+    if (service.orgId !== orgId)
+      throw new ForbiddenException('Unauthorized access');
+    return service;
   }
 
-  const service = await prisma.service.create({
-    data: {
-      ...data,
-      orgId,
-    },
-  });
-  return service;
-};
+  getAllServices(orgId: string) {
+    return this.prisma.service.findMany({
+      where: { orgId },
+      orderBy: { name: 'asc' },
+    });
+  }
 
-export const getService = async (id: string, orgId: string) => {
-  const service = await prisma.service.findUnique({ where: { id } });
+  async updateService(id: string, orgId: string, data: UpdateServiceDto) {
+    await this.getService(id, orgId);
+    return this.prisma.service.update({ where: { id }, data });
+  }
 
-  if (!service) throw new AppError("Service not found", 404);
-  if (service.orgId !== orgId) throw new AppError("Unauthorized access", 403);
-
-  return service;
-};
-
-export const getAllServices = async (orgId: string) => {
-  const services = await prisma.service.findMany({
-    where: { orgId },
-    orderBy: { name: "asc" },
-  });
-  return services;
-};
-
-export const updateService = async (
-  id: string,
-  orgId: string,
-  data: UpdateServiceDto,
-) => {
-  const service = await prisma.service.findUnique({ where: { id } });
-
-  if (!service) throw new AppError("Service not found", 404);
-  if (service.orgId !== orgId) throw new AppError("Unauthorized access", 403);
-
-  const cleanData = removeUndefined(data);
-
-  const updatedService = await prisma.service.update({
-    where: { id },
-    data: { ...cleanData },
-  });
-  return updatedService;
-};
-
-export const deleteService = async (id: string, orgId: string) => {
-  const service = await prisma.service.findUnique({ where: { id } });
-
-  if (!service) throw new AppError("Service not found", 404);
-  if (service.orgId !== orgId) throw new AppError("Unauthorized access", 403);
-
-  await prisma.service.delete({ where: { id } });
-};
+  async deleteService(id: string, orgId: string): Promise<void> {
+    await this.getService(id, orgId);
+    await this.prisma.service.delete({ where: { id } });
+  }
+}

@@ -1,149 +1,108 @@
-import type { NextFunction, Request, Response } from "express";
-import * as staffService from "./staff.service.js";
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  Patch,
+  Post,
+  Req,
+} from '@nestjs/common';
+import type { AuthenticatedRequest } from '../../common/types/authenticated-request.js';
+import { ChangeRoleDto } from './dto/change-role.dto.js';
+import { CreateStaffDto } from './dto/create-staff.dto.js';
+import { UpdateStaffDto } from './dto/update-staff.dto.js';
+import { StaffService } from './staff.service.js';
 
-export const createStaff = async (
-  req: Request,
-  res: Response,
-  next: NextFunction,
-) => {
-  try {
-    const staff = await staffService.createStaff(req.user?.orgId!, req.body);
-    res.status(201).json({
-      status: "success",
-      message: "Staff created successfully",
-      data: staff,
-    });
-  } catch (error) {
-    next(error);
-  }
-};
+@Controller('staff')
+export class StaffController {
+  constructor(private readonly staffService: StaffService) {}
 
-export const getAllStaff = async (
-  req: Request,
-  res: Response,
-  next: NextFunction,
-) => {
-  try {
-    const staffs = await staffService.getAllStaff(req.user?.orgId!);
-    res.status(200).json({
-      status: "success",
-      data: staffs,
-    });
-  } catch (error) {
-    next(error);
+  @Get('profile')
+  async viewProfile(@Req() request: AuthenticatedRequest) {
+    return {
+      status: 'success',
+      data: await this.staffService.viewProfile(request.user.id),
+    };
   }
-};
 
-export const getStaff = async (
-  req: Request,
-  res: Response,
-  next: NextFunction,
-) => {
-  try {
-    const staff = await staffService.getStaff(
-      req.params.id as string,
-      req.user?.orgId!,
-    );
-    res.status(200).json({
-      status: "success",
-      data: staff,
-    });
-  } catch (error) {
-    next(error);
+  @Patch('profile/edit')
+  async editProfile(
+    @Req() request: AuthenticatedRequest,
+    @Body() data: UpdateStaffDto,
+  ) {
+    return {
+      status: 'success',
+      message: 'Profile updated successfully',
+      data: await this.staffService.updateStaff(request.user.id, request.user, data),
+    };
   }
-};
 
-export const updateStaff = async (
-  req: Request,
-  res: Response,
-  next: NextFunction,
-) => {
-  try {
-    const staff = await staffService.updateStaff(
-      req.params.id as string,
-      req.user!,
-      req.body,
-    );
-    res.status(200).json({
-      status: "success",
-      message: "Staff updated successfully",
-      data: staff,
-    });
-  } catch (error) {
-    next(error);
+  @Post()
+  async createStaff(
+    @Req() request: AuthenticatedRequest,
+    @Body() data: CreateStaffDto,
+  ) {
+    return {
+      status: 'success',
+      message: 'Staff created successfully',
+      data: await this.staffService.createStaff(request.user.orgId, data),
+    };
   }
-};
 
-export const editProfile = async (
-  req: Request,
-  res: Response,
-  next: NextFunction,
-) => {
-  try {
-    const profile = await staffService.updateStaff(
-      req.user!.id,
-      req.user!,
-      req.body,
-    );
-    res.status(200).json({
-      status: "success",
-      message: "Profile updated successfully",
-      data: profile,
-    });
-  } catch (error) {
-    next(error);
+  @Get()
+  async getAllStaff(@Req() request: AuthenticatedRequest) {
+    return {
+      status: 'success',
+      data: await this.staffService.getAllStaff(request.user.orgId),
+    };
   }
-};
 
-export const changeRole = async (
-  req: Request,
-  res: Response,
-  next: NextFunction,
-) => {
-  try {
-    const staff = await staffService.changeRole(
-      req.params.id as string,
-      req.user!,
-      req.body,
-    );
-    res.status(200).json({
-      status: "success",
-      message: "Staff role updated successfully",
-      data: staff,
-    });
-  } catch (error) {
-    next(error);
+  @Get(':id')
+  async getStaff(
+    @Req() request: AuthenticatedRequest,
+    @Param('id') id: string,
+  ) {
+    return {
+      status: 'success',
+      data: await this.staffService.getStaff(id, request.user.orgId),
+    };
   }
-};
 
-export const deleteStaff = async (
-  req: Request,
-  res: Response,
-  next: NextFunction,
-) => {
-  try {
-    await staffService.deleteStaff(req.params.id as string, req.user!);
-    res.status(200).json({
-      status: "success",
-      message: "Staff deleted successfully",
-    });
-  } catch (error) {
-    next(error);
+  @Patch(':id/edit')
+  async updateStaff(
+    @Req() request: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Body() data: UpdateStaffDto,
+  ) {
+    return {
+      status: 'success',
+      message: 'Staff updated successfully',
+      data: await this.staffService.updateStaff(id, request.user, data),
+    };
   }
-};
 
-export const viewProfile = async (
-  req: Request,
-  res: Response,
-  next: NextFunction,
-) => {
-  try {
-    const profile = await staffService.viewProfile(req.user?.id!);
-    res.status(200).json({
-      status: "success",
-      data: profile,
-    });
-  } catch (error) {
-    next(error);
+  @Patch(':id/role')
+  async changeRole(
+    @Req() request: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Body() data: ChangeRoleDto,
+  ) {
+    return {
+      status: 'success',
+      message: 'Staff role updated successfully',
+      data: await this.staffService.changeRole(id, request.user, data),
+    };
   }
-};
+
+  @Delete(':id/delete')
+  @HttpCode(200)
+  async deleteStaff(
+    @Req() request: AuthenticatedRequest,
+    @Param('id') id: string,
+  ) {
+    await this.staffService.deleteStaff(id, request.user);
+    return { status: 'success', message: 'Staff deleted successfully' };
+  }
+}
