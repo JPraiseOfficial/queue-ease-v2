@@ -4,11 +4,12 @@ import { AppService } from './app.service.js';
 import { OrganizationModule } from './modules/organization/organization.module.js';
 import { QueueModule } from './modules/queue/queue.module.js';
 import { ServiceModule } from './modules/services/service.module.js';
-import { StaffModule } from './modules/staff/staff.module.js';
+import { UserModule } from './modules/user/user.module.js';
 import { TicketModule } from './modules/ticket/ticket.module.js';
 import { MlPredictionModule } from './modules/ml-prediction/ml-prediction.module.js';
 import { WhatsAppModule } from './modules/whatsapp/whatsapp.module.js';
 import { InfraModule } from './core/infrastructure/infra.module.js';
+import { AuthModule } from './modules/auth/auth.module.js';
 
 @Module({
   imports: [
@@ -16,10 +17,11 @@ import { InfraModule } from './core/infrastructure/infra.module.js';
     OrganizationModule,
     QueueModule,
     ServiceModule,
-    StaffModule,
+    UserModule,
     TicketModule,
     MlPredictionModule,
     WhatsAppModule,
+    AuthModule,
   ],
   controllers: [AppController],
   providers: [AppService],

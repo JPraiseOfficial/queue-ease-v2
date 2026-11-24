@@ -124,12 +124,12 @@ export class TicketService {
     };
   }
 
-  async serveNext(staff: AuthenticatedUser) {
-    if (!staff.serviceId) throw new BadRequestException('Invalid Service Id');
+  async serveNext(user: AuthenticatedUser) {
+    if (!user.serviceId) throw new BadRequestException('Invalid Service Id');
     const ticket = await this.prisma.ticket.findFirst({
       where: {
-        orgId: staff.orgId,
-        serviceId: staff.serviceId,
+        orgId: user.orgId,
+        serviceId: user.serviceId,
         status: 'pending',
       },
       orderBy: { createdAt: 'asc' },
@@ -145,22 +145,22 @@ export class TicketService {
       where: { id: ticket.id },
       data: {
         status: 'ongoing',
-        handledByStaff: staff.id,
+        handledByUser: user.id,
         handledAt: new Date(),
         waitTime,
       },
     });
   }
 
-  async ticketCompleted(staff: AuthenticatedUser, data: CompleteTicketDto) {
-    if (!staff.serviceId) throw new BadRequestException('Invalid Service Id');
+  async ticketCompleted(user: AuthenticatedUser, data: CompleteTicketDto) {
+    if (!user.serviceId) throw new BadRequestException('Invalid Service Id');
     const ticket = await this.prisma.ticket.findUnique({
       where: { id: data.ticketId },
     });
     if (
       !ticket ||
-      ticket.orgId !== staff.orgId ||
-      ticket.serviceId !== staff.serviceId
+      ticket.orgId !== user.orgId ||
+      ticket.serviceId !== user.serviceId
     ) {
       throw new NotFoundException('Ticket not found');
     }
@@ -169,7 +169,7 @@ export class TicketService {
         'Ticket must be in ONGOING status to be completed.',
       );
     }
-    if (ticket.handledByStaff !== staff.id) {
+    if (ticket.handledByUser !== user.id) {
       throw new UnprocessableEntityException(
         'You are not currently serving this ticket.',
       );
@@ -188,8 +188,8 @@ export class TicketService {
     await this.prisma.queueRecord.update({
       where: {
         orgId_serviceId_date: {
-          orgId: staff.orgId,
-          serviceId: staff.serviceId,
+          orgId: user.orgId,
+          serviceId: user.serviceId,
           date,
         },
       },

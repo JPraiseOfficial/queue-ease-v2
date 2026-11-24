@@ -11,75 +11,79 @@ import {
 } from '@nestjs/common';
 import type { AuthenticatedRequest } from '../../common/types/authenticated-request.js';
 import { ChangeRoleDto } from './dto/change-role.dto.js';
-import { CreateStaffDto } from './dto/create-staff.dto.js';
-import { UpdateStaffDto } from './dto/update-staff.dto.js';
-import { StaffService } from './staff.service.js';
+import { CreateUserDto } from './dto/create-user.dto.js';
+import { UpdateUserDto } from './dto/update-user.dto.js';
+import { UserService } from './user.service.js';
 
-@Controller('staff')
-export class StaffController {
-  constructor(private readonly staffService: StaffService) {}
+@Controller('user')
+export class UserController {
+  constructor(private readonly userService: UserService) {}
 
   @Get('profile')
   async viewProfile(@Req() request: AuthenticatedRequest) {
     return {
       status: 'success',
-      data: await this.staffService.viewProfile(request.user.id),
+      data: await this.userService.viewProfile(request.user.id),
     };
   }
 
   @Patch('profile/edit')
   async editProfile(
     @Req() request: AuthenticatedRequest,
-    @Body() data: UpdateStaffDto,
+    @Body() data: UpdateUserDto,
   ) {
     return {
       status: 'success',
       message: 'Profile updated successfully',
-      data: await this.staffService.updateStaff(request.user.id, request.user, data),
+      data: await this.userService.updateUser(
+        request.user.id,
+        request.user,
+        data,
+      ),
     };
   }
 
   @Post()
-  async createStaff(
+  async createUser(
     @Req() request: AuthenticatedRequest,
-    @Body() data: CreateStaffDto,
+    @Body() data: CreateUserDto,
   ) {
     return {
       status: 'success',
-      message: 'Staff created successfully',
-      data: await this.staffService.createStaff(request.user.orgId, data),
+      message: 'User created successfully',
+      data: await this.userService.createUser(request.user.orgId, data),
     };
   }
 
   @Get()
-  async getAllStaff(@Req() request: AuthenticatedRequest) {
+  async getAllUsers(@Req() request: AuthenticatedRequest) {
     return {
       status: 'success',
-      data: await this.staffService.getAllStaff(request.user.orgId),
+      data: await this.userService.getAllUsers(request.user.orgId),
     };
   }
 
   @Get(':id')
-  async getStaff(
+  async getUser(
     @Req() request: AuthenticatedRequest,
     @Param('id') id: string,
   ) {
     return {
       status: 'success',
-      data: await this.staffService.getStaff(id, request.user.orgId),
+      data: await this.userService.getUser(id, request.user.orgId),
     };
   }
 
   @Patch(':id/edit')
-  async updateStaff(
+  async updateUser(
     @Req() request: AuthenticatedRequest,
     @Param('id') id: string,
-    @Body() data: UpdateStaffDto,
+    @Body() data: UpdateUserDto,
   ) {
     return {
       status: 'success',
-      message: 'Staff updated successfully',
-      data: await this.staffService.updateStaff(id, request.user, data),
+      message: 'User updated successfully',
+      data: await this.userService.updateUser(id, request.user, data),
     };
   }
 
@@ -91,18 +95,18 @@ export class StaffController {
   ) {
     return {
       status: 'success',
-      message: 'Staff role updated successfully',
-      data: await this.staffService.changeRole(id, request.user, data),
+      message: 'User role updated successfully',
+      data: await this.userService.changeRole(id, request.user, data),
     };
   }
 
   @Delete(':id/delete')
   @HttpCode(200)
-  async deleteStaff(
+  async deleteUser(
     @Req() request: AuthenticatedRequest,
     @Param('id') id: string,
   ) {
-    await this.staffService.deleteStaff(id, request.user);
-    return { status: 'success', message: 'Staff deleted successfully' };
+    await this.userService.deleteUser(id, request.user);
+    return { status: 'success', message: 'User deleted successfully' };
   }
 }

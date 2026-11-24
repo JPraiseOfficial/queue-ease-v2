@@ -10,19 +10,19 @@ import jwt from 'jsonwebtoken';
 import { PrismaService } from '../../core/prisma/prisma.service.js';
 import type { AuthenticatedUser } from '../../common/types/authenticated-request.js';
 import { ChangeRoleDto } from './dto/change-role.dto.js';
-import { CreateStaffDto } from './dto/create-staff.dto.js';
-import { UpdateStaffDto } from './dto/update-staff.dto.js';
+import { CreateUserDto } from './dto/create-user.dto.js';
+import { UpdateUserDto } from './dto/update-user.dto.js';
 
 @Injectable()
-export class StaffService {
+export class UserService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async createStaff(orgId: string, data: CreateStaffDto) {
-    const existingStaff = await this.prisma.staff.findFirst({
+  async createUser(orgId: string, data: CreateUserDto) {
+    const existingUser = await this.prisma.user.findFirst({
       where: { OR: [{ email: data.email }, { phone: data.phone }] },
     });
-    if (existingStaff) {
-      throw new ConflictException('Staff Email or Phone already exists');
+    if (existingUser) {
+      throw new ConflictException('User Email or Phone already exists');
     }
 
     const service = await this.prisma.service.findUnique({
@@ -36,46 +36,46 @@ export class StaffService {
     if (!Number.isInteger(saltRounds) || saltRounds < 4) {
       throw new Error('BCRYPT_SALT must be an integer of at least 4');
     }
-    const { password, ...staffData } = data;
-    const staff = await this.prisma.staff.create({
+    const { password, ...userData } = data;
+    const user = await this.prisma.user.create({
       data: {
-        ...staffData,
+        ...userData,
         password: await bcrypt.hash(password, saltRounds),
         orgId,
       },
     });
-    return this.withoutPassword(staff);
+    return this.withoutPassword(user);
   }
 
-  async getAllStaff(orgId: string) {
-    const staff = await this.prisma.staff.findMany({
+  async getAllUsers(orgId: string) {
+    const users = await this.prisma.user.findMany({
       where: { orgId },
       include: { service: true },
     });
-    return staff.map((member) => this.withoutPassword(member));
+    return users.map((member) => this.withoutPassword(member));
   }
 
-  async getStaff(id: string, orgId: string) {
-    const staff = await this.prisma.staff.findUnique({
+  async getUser(id: string, orgId: string) {
+    const user = await this.prisma.user.findUnique({
       where: { id },
       include: { service: true },
     });
-    if (!staff) throw new NotFoundException('Staff not found');
-    if (staff.orgId !== orgId)
+    if (!user) throw new NotFoundException('User not found');
+    if (user.orgId !== orgId)
       throw new ForbiddenException('Unauthorized access');
-    return this.withoutPassword(staff);
+    return this.withoutPassword(user);
   }
 
-  async updateStaff(id: string, user: AuthenticatedUser, data: UpdateStaffDto) {
-    const target = await this.prisma.staff.findUnique({ where: { id } });
-    if (!target) throw new NotFoundException('Staff not found');
+  async updateUser(id: string, user: AuthenticatedUser, data: UpdateUserDto) {
+    const target = await this.prisma.user.findUnique({ where: { id } });
+    if (!target) throw new NotFoundException('User not found');
     if (target.orgId !== user.orgId) {
       throw new ForbiddenException('Unauthorized access');
     }
     if (
       user.role === 'admin' &&
       user.id !== target.id &&
-      target.role !== 'staff'
+      target.role !== 'user'
     ) {
       throw new ForbiddenException(
         'Admin cannot edit profile of another Admin or Owner',
@@ -87,7 +87,7 @@ export class StaffService {
         ? data.email
         : undefined;
     const ownerOrAdmin = target.role === 'owner' || target.role === 'admin';
-    const updateData: UpdateStaffDto & { isEmailVerified?: boolean } =
+    const updateData: UpdateUserDto & { isEmailVerified?: boolean } =
       Object.assign({}, data);
 
     if (changedEmail !== undefined && ownerOrAdmin) {
@@ -103,55 +103,55 @@ export class StaffService {
       updateData.isEmailVerified = false;
     }
 
-    const updated = await this.prisma.staff.update({
+    const updated = await this.prisma.user.update({
       where: { id },
       data: updateData,
     });
     return this.withoutPassword(updated);
   }
 
-  async deleteStaff(id: string, user: AuthenticatedUser): Promise<void> {
-    const target = await this.prisma.staff.findUnique({ where: { id } });
-    if (!target) throw new NotFoundException('Staff not found');
+  async deleteUser(id: string, user: AuthenticatedUser): Promise<void> {
+    const target = await this.prisma.user.findUnique({ where: { id } });
+    if (!target) throw new NotFoundException('User not found');
     if (target.orgId !== user.orgId) {
       throw new ForbiddenException('Unauthorized access');
     }
-    if (user.role === 'admin' && target.role !== 'staff') {
+    if (user.role === 'admin' && target.role !== 'user') {
       throw new ForbiddenException(
         'Admin cannot delete another Admin or Owner',
       );
     }
-    await this.prisma.staff.delete({ where: { id } });
+    await this.prisma.user.delete({ where: { id } });
   }
 
   async viewProfile(id: string) {
-    const staff = await this.prisma.staff.findUnique({
+    const user = await this.prisma.user.findUnique({
       where: { id },
       include: { service: true },
     });
-    if (!staff) throw new NotFoundException('Staff not found');
-    return this.withoutPassword(staff);
+    if (!user) throw new NotFoundException('User not found');
+    return this.withoutPassword(user);
   }
 
   async changeRole(id: string, user: AuthenticatedUser, data: ChangeRoleDto) {
-    const target = await this.prisma.staff.findUnique({ where: { id } });
-    if (!target) throw new NotFoundException('Staff not found');
+    const target = await this.prisma.user.findUnique({ where: { id } });
+    if (!target) throw new NotFoundException('User not found');
     if (target.orgId !== user.orgId) {
       throw new ForbiddenException('Unauthorized access');
     }
-    if (user.role === 'admin' && target.role !== 'staff') {
+    if (user.role === 'admin' && target.role !== 'user') {
       throw new ForbiddenException("Admin cannot change owner's role");
     }
-    const updated = await this.prisma.staff.update({
+    const updated = await this.prisma.user.update({
       where: { id },
       data: { role: data.role },
     });
     return this.withoutPassword(updated);
   }
 
-  private withoutPassword<T extends { password: string }>(staff: T) {
-    const { password: _password, ...staffWithoutPassword } = staff;
-    return staffWithoutPassword;
+  private withoutPassword<T extends { password: string }>(user: T) {
+    const { password: _password, ...userWithoutPassword } = user;
+    return userWithoutPassword;
   }
 
   private async sendVerificationEmail(

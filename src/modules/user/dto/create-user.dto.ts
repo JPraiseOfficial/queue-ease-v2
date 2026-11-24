@@ -6,7 +6,7 @@ import {
   MinLength,
 } from 'class-validator';
 
-export class CreateStaffDto {
+export class CreateUserDto {
   @IsString()
   @MinLength(5)
   name!: string;
@@ -22,8 +22,8 @@ export class CreateStaffDto {
   @MinLength(6)
   password!: string;
 
-  @IsIn(['admin', 'staff'])
-  role!: 'admin' | 'staff';
+  @IsIn(['admin', 'user'])
+  role!: 'admin' | 'user';
 
   @IsUUID()
   serviceId!: string;

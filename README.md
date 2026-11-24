@@ -1,15 +1,15 @@
 # QueueEase API
 
-QueueEase is the backend API for a modern, efficient queue management system. It's designed to help organizations streamline their customer flow, reduce wait times, and improve service quality. It provides endpoints for managing organizations, services, staff, and customer tickets, along with collecting metrics for performance analysis.
+QueueEase is the backend API for a modern, efficient queue management system. It's designed to help organizations streamline their customer flow, reduce wait times, and improve service quality. It provides endpoints for managing organizations, services, users, and customer tickets, along with collecting metrics for performance analysis.
 
 ## ✨ Features
 
 *   **Organization Management:** Create and manage multiple organizations.
-*   **Service & Staff Management:** Define services within an organization and assign staff to them.
+*   **Service & User Management:** Define services within an organization and assign users to them.
 *   **Ticketing System:** Create, update, and manage customer tickets from various sources.
 *   **Live Queue Tracking:** Real-time queue booking and wait time prediction.
 *   **Queue Analytics:** Collect daily and hourly metrics to analyze queue performance.
-*   **Authentication:** Secure endpoints for staff and organization management.
+*   **Authentication:** Secure endpoints for users and organization management.
 
 ## 🛠️ Technologies Used
 
@@ -87,10 +87,10 @@ A complete and interactive API documentation is available through Swagger UI, ho
 
 The API provides a rich set of RESTful endpoints for managing the queue system's resources. Below is a brief overview of the available resource modules. For detailed endpoints, please refer to the Swagger documentation.
 
-*   **Auth:** Handles staff registration and JWT-based authentication (`/api/auth`).
+*   **Auth:** Handles user registration and JWT-based authentication (`/api/auth`).
 *   **Organizations:** For creating and managing organizations (`/api/organizations`).
 *   **Services:** For managing the services offered by an organization (`/api/services`).
-*   **Staff:** For managing staff members within an organization (`/api/staff`).
+*   **Users:** For managing users within an organization (`/api/user`).
 *   **Tickets:** Core endpoints for creating, managing, and tracking customer tickets (`/api/tickets`).
 *   **Metrics & Records:** Endpoints for fetching queue analytics, live booking data, and performance metrics.
 
