@@ -5,6 +5,7 @@ import {
   IsUUID,
   MinLength,
 } from 'class-validator';
+import { UserRole } from '../../../../generated/prisma/enums.js';
 
 export class CreateUserDto {
   @IsString()
@@ -22,8 +23,8 @@ export class CreateUserDto {
   @MinLength(6)
   password!: string;
 
-  @IsIn(['admin', 'user'])
-  role!: 'admin' | 'user';
+  @IsIn([UserRole.ADMIN, UserRole.STAFF])
+  role!: 'ADMIN' | 'STAFF';
 
   @IsUUID()
   serviceId!: string;

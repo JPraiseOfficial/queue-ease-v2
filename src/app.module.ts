@@ -10,6 +10,9 @@ import { MlPredictionModule } from './modules/ml-prediction/ml-prediction.module
 import { WhatsAppModule } from './modules/whatsapp/whatsapp.module.js';
 import { InfraModule } from './core/infrastructure/infra.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
+import { APP_GUARD } from '@nestjs/core';
+import { AuthGuard } from './modules/auth/guards/auth.guard.js';
+import { RolesGuard } from './modules/auth/guards/roles.guard.js';
 
 @Module({
   imports: [
@@ -24,6 +27,10 @@ import { AuthModule } from './modules/auth/auth.module.js';
     AuthModule,
   ],
   controllers: [AppController],
-  providers: [AppService],
+  providers: [
+    AppService,
+    { provide: APP_GUARD, useClass: AuthGuard },
+    { provide: APP_GUARD, useClass: RolesGuard },
+  ],
 })
 export class AppModule {}

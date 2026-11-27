@@ -4,7 +4,10 @@ export interface EnvConfig {
     port: number;
     url: string;
   };
-  jwtSecret: string;
+  jwt: {
+    secret: string;
+    expiresIn: string;
+  };
   mlEngineURL: string;
   brevo: {
     apiKey: string;
@@ -25,7 +28,10 @@ export default () =>
       port: parseInt(process.env.PORT ?? '3000'),
       url: process.env.APP_URL ?? 'localhost',
     },
-    jwtSecret: process.env.JWT_SECRET ?? '',
+    jwt: {
+      secret: process.env.JWT_SECRET ?? '',
+      expiresIn: process.env.JWT_EXPIRES_IN ?? '24h',
+    },
     mlEngineURL: process.env.ML_ENGINE_URL ?? '',
     brevo: {
       apiKey: process.env.BREVO_API_KEY ?? '',

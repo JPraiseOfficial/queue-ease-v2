@@ -8,6 +8,7 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
+import { Public } from '../../common/decorators/public.decorator.js';
 import { WhatsAppWebhookDto } from './dto/whatsapp-webhook.dto.js';
 import { WhatsAppService } from './whatsapp.service.js';
 
@@ -18,6 +19,7 @@ export class WhatsAppController {
   constructor(private readonly whatsappService: WhatsAppService) {}
 
   @Get('webhook')
+  @Public()
   async verifyWebhook(
     @Query('hub.mode') mode?: string,
     @Query('hub.verify_token') token?: string,
@@ -35,6 +37,7 @@ export class WhatsAppController {
   }
 
   @Post('webhook')
+  @Public()
   @HttpCode(200)
   async handleWebhook(@Body() body: WhatsAppWebhookDto) {
     try {

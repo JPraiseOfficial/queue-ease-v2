@@ -13,5 +13,6 @@ import { PrismaModule } from '../prisma/prisma.module.js';
     }),
     PrismaModule,
   ],
+  exports: [ConfigModule, PrismaModule],
 })
 export class InfraModule {}

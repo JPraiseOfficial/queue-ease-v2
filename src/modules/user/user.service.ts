@@ -9,6 +9,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { PrismaService } from '../../core/prisma/prisma.service.js';
 import type { AuthenticatedUser } from '../../common/types/authenticated-request.js';
+import { UserRole } from '../../../generated/prisma/enums.js';
 import { ChangeRoleDto } from './dto/change-role.dto.js';
 import { CreateUserDto } from './dto/create-user.dto.js';
 import { UpdateUserDto } from './dto/update-user.dto.js';
@@ -66,6 +67,15 @@ export class UserService {
     return this.withoutPassword(user);
   }
 
+  // THis function is for authentication by passport in the Auth module. It doesn't have a controller.
+  async getUserByEmail(email: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { email },
+    });
+    if (!user) return null;
+    else return user;
+  }
+
   async updateUser(id: string, user: AuthenticatedUser, data: UpdateUserDto) {
     const target = await this.prisma.user.findUnique({ where: { id } });
     if (!target) throw new NotFoundException('User not found');
@@ -73,12 +83,12 @@ export class UserService {
       throw new ForbiddenException('Unauthorized access');
     }
     if (
-      user.role === 'admin' &&
+      user.role === UserRole.ADMIN &&
       user.id !== target.id &&
-      target.role !== 'user'
+      target.role !== UserRole.STAFF
     ) {
       throw new ForbiddenException(
-        'Admin cannot edit profile of another Admin or Owner',
+        'Admin cannot edit profile of another Admin or Manager',
       );
     }
 
@@ -86,11 +96,12 @@ export class UserService {
       data.email !== undefined && data.email !== target.email
         ? data.email
         : undefined;
-    const ownerOrAdmin = target.role === 'owner' || target.role === 'admin';
+    const managerOrAdmin =
+      target.role === UserRole.MANAGER || target.role === UserRole.ADMIN;
     const updateData: UpdateUserDto & { isEmailVerified?: boolean } =
       Object.assign({}, data);
 
-    if (changedEmail !== undefined && ownerOrAdmin) {
+    if (changedEmail !== undefined && managerOrAdmin) {
       await this.sendVerificationEmail(
         changedEmail,
         target.name,
@@ -116,9 +127,9 @@ export class UserService {
     if (target.orgId !== user.orgId) {
       throw new ForbiddenException('Unauthorized access');
     }
-    if (user.role === 'admin' && target.role !== 'user') {
+    if (user.role === UserRole.ADMIN && target.role !== UserRole.STAFF) {
       throw new ForbiddenException(
-        'Admin cannot delete another Admin or Owner',
+        'Admin cannot delete another Admin or Manager',
       );
     }
     await this.prisma.user.delete({ where: { id } });
@@ -139,8 +150,8 @@ export class UserService {
     if (target.orgId !== user.orgId) {
       throw new ForbiddenException('Unauthorized access');
     }
-    if (user.role === 'admin' && target.role !== 'user') {
-      throw new ForbiddenException("Admin cannot change owner's role");
+    if (user.role === UserRole.ADMIN && target.role !== UserRole.STAFF) {
+      throw new ForbiddenException("Admin cannot change a Manager's role");
     }
     const updated = await this.prisma.user.update({
       where: { id },

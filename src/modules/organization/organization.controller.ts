@@ -8,8 +8,10 @@ import {
   Req,
 } from '@nestjs/common';
 import type { AuthenticatedRequest } from '../../common/types/authenticated-request.js';
+import { Roles } from '../../common/decorators/roles.decorator.js';
 import { UpdateOrganizationDto } from './dto/update-organization.dto.js';
 import { OrganizationService } from './organization.service.js';
+import { UserRole } from '../../../generated/prisma/enums.js';
 
 @Controller('org')
 export class OrganizationController {
@@ -23,6 +25,7 @@ export class OrganizationController {
     };
   }
 
+  @Roles(UserRole.MANAGER)
   @Patch('edit')
   async updateOrganization(
     @Req() request: AuthenticatedRequest,
@@ -38,6 +41,7 @@ export class OrganizationController {
     };
   }
 
+  @Roles(UserRole.MANAGER)
   @Delete('delete')
   @HttpCode(200)
   async deleteOrganization(@Req() request: AuthenticatedRequest) {

@@ -9,12 +9,15 @@ import {
   Post,
   Req,
 } from '@nestjs/common';
+import { Roles } from '../../common/decorators/roles.decorator.js';
 import type { AuthenticatedRequest } from '../../common/types/authenticated-request.js';
+import { UserRole } from '../../../generated/prisma/enums.js';
 import { CreateServiceDto } from './dto/create-service.dto.js';
 import { UpdateServiceDto } from './dto/update-service.dto.js';
 import { ServiceService } from './service.service.js';
 
 @Controller('service')
+@Roles(UserRole.MANAGER, UserRole.ADMIN)
 export class ServiceController {
   constructor(private readonly serviceService: ServiceService) {}
 

@@ -56,13 +56,19 @@ model Service {
   queueRecords  QueueRecord[]
 }
 
+enum UserRole {
+  MANAGER
+  ADMIN
+  STAFF
+}
+
 model User {
   id              String       @id @default(uuid())
   name            String
   email           String       @unique
   phone           String
   password        String
-  role            String
+  role            UserRole
   isVerified      Boolean      @default(false)
   isEmailVerified Boolean      @default(false)
   createdAt       DateTime     @default(now())

@@ -9,7 +9,9 @@ import {
   Post,
   Req,
 } from '@nestjs/common';
+import { Roles } from '../../common/decorators/roles.decorator.js';
 import type { AuthenticatedRequest } from '../../common/types/authenticated-request.js';
+import { UserRole } from '../../../generated/prisma/enums.js';
 import { ChangeRoleDto } from './dto/change-role.dto.js';
 import { CreateUserDto } from './dto/create-user.dto.js';
 import { UpdateUserDto } from './dto/update-user.dto.js';
@@ -27,6 +29,7 @@ export class UserController {
     };
   }
 
+  @Roles(UserRole.MANAGER, UserRole.ADMIN)
   @Patch('profile/edit')
   async editProfile(
     @Req() request: AuthenticatedRequest,
@@ -43,6 +46,7 @@ export class UserController {
     };
   }
 
+  @Roles(UserRole.MANAGER, UserRole.ADMIN)
   @Post()
   async createUser(
     @Req() request: AuthenticatedRequest,
@@ -55,6 +59,7 @@ export class UserController {
     };
   }
 
+  @Roles(UserRole.MANAGER, UserRole.ADMIN)
   @Get()
   async getAllUsers(@Req() request: AuthenticatedRequest) {
     return {
@@ -63,6 +68,7 @@ export class UserController {
     };
   }
 
+  @Roles(UserRole.MANAGER, UserRole.ADMIN)
   @Get(':id')
   async getUser(
     @Req() request: AuthenticatedRequest,
@@ -74,6 +80,7 @@ export class UserController {
     };
   }
 
+  @Roles(UserRole.MANAGER, UserRole.ADMIN)
   @Patch(':id/edit')
   async updateUser(
     @Req() request: AuthenticatedRequest,
@@ -87,6 +94,7 @@ export class UserController {
     };
   }
 
+  @Roles(UserRole.MANAGER, UserRole.ADMIN)
   @Patch(':id/role')
   async changeRole(
     @Req() request: AuthenticatedRequest,
@@ -100,6 +108,7 @@ export class UserController {
     };
   }
 
+  @Roles(UserRole.MANAGER, UserRole.ADMIN)
   @Delete(':id/delete')
   @HttpCode(200)
   async deleteUser(

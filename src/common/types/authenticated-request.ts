@@ -1,8 +1,9 @@
 import type { Request } from 'express';
+import type { UserRole } from '../../../generated/prisma/enums.js';
 
 export type AuthenticatedUser = {
   id: string;
-  role: 'owner' | 'admin' | 'staff';
+  role: UserRole;
   orgId: string;
   serviceId: string | null;
 };

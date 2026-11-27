@@ -1,6 +1,7 @@
 import { IsIn } from 'class-validator';
+import { UserRole } from '../../../../generated/prisma/enums.js';
 
 export class ChangeRoleDto {
-  @IsIn(['admin', 'user'])
-  role!: 'admin' | 'user';
+  @IsIn([UserRole.ADMIN, UserRole.STAFF])
+  role!: 'ADMIN' | 'STAFF';
 }
