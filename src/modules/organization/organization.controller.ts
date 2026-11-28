@@ -5,9 +5,8 @@ import {
   Get,
   HttpCode,
   Patch,
-  Req,
 } from '@nestjs/common';
-import type { AuthenticatedRequest } from '../../common/types/authenticated-request.js';
+import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
 import { Roles } from '../../common/decorators/roles.decorator.js';
 import { UpdateOrganizationDto } from './dto/update-organization.dto.js';
 import { OrganizationService } from './organization.service.js';
@@ -18,34 +17,31 @@ export class OrganizationController {
   constructor(private readonly organizationService: OrganizationService) {}
 
   @Get()
-  async getOrganization(@Req() request: AuthenticatedRequest) {
+  async getOrganization(@CurrentUser('orgId') orgId: string) {
     return {
       status: 'success',
-      data: await this.organizationService.getOrganization(request.user.orgId),
+      data: await this.organizationService.getOrganization(orgId),
     };
   }
 
   @Roles(UserRole.MANAGER)
   @Patch('edit')
   async updateOrganization(
-    @Req() request: AuthenticatedRequest,
+    @CurrentUser('orgId') orgId: string,
     @Body() data: UpdateOrganizationDto,
   ) {
     return {
       status: 'success',
       message: 'Organization updated successfully',
-      data: await this.organizationService.updateOrganization(
-        request.user.orgId,
-        data,
-      ),
+      data: await this.organizationService.updateOrganization(orgId, data),
     };
   }
 
   @Roles(UserRole.MANAGER)
   @Delete('delete')
   @HttpCode(200)
-  async deleteOrganization(@Req() request: AuthenticatedRequest) {
-    await this.organizationService.deleteOrganization(request.user.orgId);
+  async deleteOrganization(@CurrentUser('orgId') orgId: string) {
+    await this.organizationService.deleteOrganization(orgId);
     return { status: 'success', message: 'Organization deleted successfully' };
   }
 }

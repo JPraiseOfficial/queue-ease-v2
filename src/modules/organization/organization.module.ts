@@ -5,5 +5,6 @@ import { OrganizationService } from './organization.service.js';
 @Module({
   controllers: [OrganizationController],
   providers: [OrganizationService],
+  exports: [OrganizationService],
 })
 export class OrganizationModule {}

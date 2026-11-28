@@ -7,10 +7,9 @@ import {
   Param,
   Patch,
   Post,
-  Req,
 } from '@nestjs/common';
+import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
 import { Roles } from '../../common/decorators/roles.decorator.js';
-import type { AuthenticatedRequest } from '../../common/types/authenticated-request.js';
 import { UserRole } from '../../../generated/prisma/enums.js';
 import { CreateServiceDto } from './dto/create-service.dto.js';
 import { UpdateServiceDto } from './dto/update-service.dto.js';
@@ -23,59 +22,55 @@ export class ServiceController {
 
   @Post()
   async createService(
-    @Req() request: AuthenticatedRequest,
+    @CurrentUser('orgId') orgId: string,
     @Body() data: CreateServiceDto,
   ) {
     return {
       status: 'success',
       message: 'Service created successfully',
-      data: await this.serviceService.createService(request.user.orgId, data),
+      data: await this.serviceService.createService(orgId, data),
     };
   }
 
   @Get()
-  async getAllServices(@Req() request: AuthenticatedRequest) {
+  async getAllServices(@CurrentUser('orgId') orgId: string) {
     return {
       status: 'success',
-      data: await this.serviceService.getAllServices(request.user.orgId),
+      data: await this.serviceService.getAllServices(orgId),
     };
   }
 
   @Get(':id')
   async getService(
-    @Req() request: AuthenticatedRequest,
+    @CurrentUser('orgId') orgId: string,
     @Param('id') id: string,
   ) {
     return {
       status: 'success',
-      data: await this.serviceService.getService(id, request.user.orgId),
+      data: await this.serviceService.getService(id, orgId),
     };
   }
 
   @Patch(':id/edit')
   async updateService(
-    @Req() request: AuthenticatedRequest,
+    @CurrentUser('orgId') orgId: string,
     @Param('id') id: string,
     @Body() data: UpdateServiceDto,
   ) {
     return {
       status: 'success',
       message: 'Service updated successfully',
-      data: await this.serviceService.updateService(
-        id,
-        request.user.orgId,
-        data,
-      ),
+      data: await this.serviceService.updateService(id, orgId, data),
     };
   }
 
   @Delete(':id/delete')
   @HttpCode(200)
   async deleteService(
-    @Req() request: AuthenticatedRequest,
+    @CurrentUser('orgId') orgId: string,
     @Param('id') id: string,
   ) {
-    await this.serviceService.deleteService(id, request.user.orgId);
+    await this.serviceService.deleteService(id, orgId);
     return { status: 'success', message: 'Service deleted successfully' };
   }
 }

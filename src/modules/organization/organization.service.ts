@@ -3,12 +3,39 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import type { Prisma } from '../../../generated/prisma/client.js';
 import { PrismaService } from '../../core/prisma/prisma.service.js';
-import { UpdateOrganizationDto } from './dto/update-organization.dto.js';
+import type { CreateOrganizationDto } from './dto/create-organization.dto.js';
+import type { UpdateOrganizationDto } from './dto/update-organization.dto.js';
 
 @Injectable()
 export class OrganizationService {
   constructor(private readonly prisma: PrismaService) {}
+
+  async createOrganization(
+    data: CreateOrganizationDto,
+    tx: Prisma.TransactionClient,
+  ) {
+    const existingName = await tx.organization.findUnique({
+      where: { name: data.name },
+    });
+    if (existingName) {
+      throw new ConflictException(
+        'Organization with this name already exists!',
+      );
+    }
+
+    const existingCode = await tx.organization.findUnique({
+      where: { orgCode: data.orgCode },
+    });
+    if (existingCode) {
+      throw new ConflictException(
+        'Organization with this code already exists!',
+      );
+    }
+
+    return tx.organization.create({ data });
+  }
 
   async getOrganization(id: string) {
     const organization = await this.prisma.organization.findUnique({

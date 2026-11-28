@@ -6,8 +6,12 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
-import { Request } from 'express';
+import type { Request } from 'express';
 import { IS_PUBLIC_KEY } from '../../../common/decorators/public.decorator.js';
+import type {
+  AuthenticatedRequest,
+  AuthenticatedUser,
+} from '../../../common/types/authenticated-request.js';
 
 @Injectable()
 export class AuthGuard implements CanActivate {
@@ -23,15 +27,17 @@ export class AuthGuard implements CanActivate {
     ]);
     if (isPublic) return true;
 
-    const request = context.switchToHttp().getRequest();
+    const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
     const token = this.extractTokenFromHeader(request);
     if (!token) {
       throw new UnauthorizedException('Invalid Credentials');
     }
 
     try {
-      const payload = await this.jwtService.verifyAsync(token);
-      request['user'] = payload;
+      const payload = (await this.jwtService.verifyAsync(
+        token,
+      )) as AuthenticatedUser;
+      request.user = payload;
     } catch {
       throw new UnauthorizedException();
     }

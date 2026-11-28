@@ -5,18 +5,49 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import axios from 'axios';
-import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
+import type { Prisma } from '../../../generated/prisma/client.js';
+import { PasswordService } from '../../common/services/password.service.js';
 import { PrismaService } from '../../core/prisma/prisma.service.js';
 import type { AuthenticatedUser } from '../../common/types/authenticated-request.js';
 import { UserRole } from '../../../generated/prisma/enums.js';
+import type { BaseUserDto } from './dto/create-user.dto.js';
 import { ChangeRoleDto } from './dto/change-role.dto.js';
-import { CreateUserDto } from './dto/create-user.dto.js';
-import { UpdateUserDto } from './dto/update-user.dto.js';
+import type { CreateUserDto } from './dto/create-user.dto.js';
+import type { UpdateUserDto } from './dto/update-user.dto.js';
 
 @Injectable()
 export class UserService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly passwordService: PasswordService,
+  ) {}
+
+  async createUserAsManager(
+    data: BaseUserDto,
+    orgId: string,
+    tx: Prisma.TransactionClient,
+  ) {
+    const existingUser = await tx.user.findFirst({
+      where: { OR: [{ email: data.email }, { phone: data.phone }] },
+    });
+    if (existingUser) {
+      throw new ConflictException('User Email or Phone already exists!');
+    }
+
+    const { password, ...userData } = data;
+    const user = await tx.user.create({
+      data: {
+        ...userData,
+        password: await this.passwordService.hashPassword(password),
+        role: UserRole.MANAGER,
+        orgId,
+        serviceId: null,
+        isEmailVerified: false,
+      },
+    });
+    return this.withoutPassword(user);
+  }
 
   async createUser(orgId: string, data: CreateUserDto) {
     const existingUser = await this.prisma.user.findFirst({
@@ -33,15 +64,11 @@ export class UserService {
       throw new NotFoundException('Service not found for organization!');
     }
 
-    const saltRounds = Number(process.env.BCRYPT_SALT ?? 10);
-    if (!Number.isInteger(saltRounds) || saltRounds < 4) {
-      throw new Error('BCRYPT_SALT must be an integer of at least 4');
-    }
     const { password, ...userData } = data;
     const user = await this.prisma.user.create({
       data: {
         ...userData,
-        password: await bcrypt.hash(password, saltRounds),
+        password: await this.passwordService.hashPassword(password),
         orgId,
       },
     });
@@ -71,6 +98,7 @@ export class UserService {
   async getUserByEmail(email: string) {
     const user = await this.prisma.user.findUnique({
       where: { email },
+      include: { organization: true },
     });
     if (!user) return null;
     else return user;
@@ -165,7 +193,7 @@ export class UserService {
     return userWithoutPassword;
   }
 
-  private async sendVerificationEmail(
+  async sendVerificationEmail(
     email: string,
     name: string,
     token: string,

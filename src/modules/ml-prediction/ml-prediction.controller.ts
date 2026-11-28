@@ -3,9 +3,8 @@ import {
   Controller,
   HttpCode,
   Post,
-  Req,
 } from '@nestjs/common';
-import type { AuthenticatedRequest } from '../../common/types/authenticated-request.js';
+import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
 import { CitizenJoinDto, GetPredictionDto } from './dto/get-prediction.dto.js';
 import { MlPredictionService } from './ml-prediction.service.js';
 
@@ -30,16 +29,13 @@ export class MlPredictionController {
   @Post()
   @HttpCode(200)
   async getPrediction(
-    @Req() request: AuthenticatedRequest,
+    @CurrentUser('orgId') orgId: string,
     @Body() data: GetPredictionDto,
   ) {
     return {
       status: 'success',
       message: 'Queue prediction generated successfully',
-      data: await this.predictionService.processQueuePrediction(
-        request.user.orgId,
-        data,
-      ),
+      data: await this.predictionService.processQueuePrediction(orgId, data),
     };
   }
 }

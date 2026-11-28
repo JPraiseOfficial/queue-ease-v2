@@ -7,7 +7,8 @@ import {
 } from 'class-validator';
 import { UserRole } from '../../../../generated/prisma/enums.js';
 
-export class CreateUserDto {
+// This is for the Auth module to import for Signup DTO which creates an account as a MANAGER by default
+export class BaseUserDto {
   @IsString()
   @MinLength(5)
   name!: string;
@@ -22,7 +23,9 @@ export class CreateUserDto {
   @IsString()
   @MinLength(6)
   password!: string;
+}
 
+export class CreateUserDto extends BaseUserDto {
   @IsIn([UserRole.ADMIN, UserRole.STAFF])
   role!: 'ADMIN' | 'STAFF';
 
