@@ -1,14 +1,17 @@
 import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import bcrypt from 'bcryptjs';
+import type { EnvConfig } from '../../core/config/configuration.js';
 
 @Injectable()
 export class PasswordService {
+  constructor(private readonly config: ConfigService<EnvConfig, true>) {}
+
   async hashPassword(password: string): Promise<string> {
-    const saltRounds = Number(process.env.BCRYPT_SALT ?? 10);
-    if (!Number.isInteger(saltRounds) || saltRounds < 4) {
-      throw new Error('BCRYPT_SALT must be an integer of at least 4');
-    }
-    return bcrypt.hash(password, saltRounds);
+    return bcrypt.hash(
+      password,
+      this.config.get('bcrypt.salt', { infer: true }),
+    );
   }
 
   verifyPassword(password: string, passwordHash: string): Promise<boolean> {

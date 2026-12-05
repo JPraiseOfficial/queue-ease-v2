@@ -1,6 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import axios from 'axios';
 import { NotFoundException } from '@nestjs/common';
+import type { EnvConfig } from '../../core/config/configuration.js';
 import { TicketService } from '../ticket/ticket.service.js';
 import { WhatsAppWebhookDto } from './dto/whatsapp-webhook.dto.js';
 
@@ -16,10 +18,16 @@ export class WhatsAppService {
   private readonly logger = new Logger(WhatsAppService.name);
   private readonly sessions = new Map<string, WhatsAppSession>();
 
-  constructor(private readonly ticketService: TicketService) {}
+  constructor(
+    private readonly ticketService: TicketService,
+    private readonly config: ConfigService<EnvConfig, true>,
+  ) {}
 
   async verifyWebhook(mode?: string, token?: string, challenge?: string) {
-    if (mode === 'subscribe' && token === this.requiredEnv('WHATSAPP_VERIFY_TOKEN')) {
+    if (
+      mode === 'subscribe' &&
+      token === this.config.get('whatsapp.verifyToken', { infer: true })
+    ) {
       return challenge ?? '';
     }
     return null;
@@ -172,7 +180,12 @@ export class WhatsAppService {
     }
 
     if (session.step === 'confirm') {
-      if (text === 'yes' && session.orgId && session.serviceId && session.name) {
+      if (
+        text === 'yes' &&
+        session.orgId &&
+        session.serviceId &&
+        session.name
+      ) {
         const ticket = await this.ticketService.createTicket({
           name: session.name,
           phone: from,
@@ -203,7 +216,9 @@ export class WhatsAppService {
   }
 
   private async sendMessage(to: string, message: string): Promise<void> {
-    const phoneNumberId = this.requiredEnv('WHATSAPP_PHONE_NUMBER_ID');
+    const phoneNumberId = this.config.get('whatsapp.phoneNumberId', {
+      infer: true,
+    });
     await axios.post(
       `https://graph.facebook.com/v22.0/${phoneNumberId}/messages`,
       {
@@ -214,17 +229,11 @@ export class WhatsAppService {
       },
       {
         headers: {
-          Authorization: `Bearer ${this.requiredEnv('WHATSAPP_TOKEN')}`,
+          Authorization: `Bearer ${this.config.get('whatsapp.token', { infer: true })}`,
           'Content-Type': 'application/json',
         },
       },
     );
-  }
-
-  private requiredEnv(name: string): string {
-    const value = process.env[name];
-    if (!value) throw new Error(`Missing Environment Variable: ${name}`);
-    return value;
   }
 
   private isRecord(value: unknown): value is Record<string, unknown> {

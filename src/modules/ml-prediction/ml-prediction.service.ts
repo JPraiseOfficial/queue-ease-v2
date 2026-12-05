@@ -1,4 +1,6 @@
 import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type { EnvConfig } from '../../core/config/configuration.js';
 import { PrismaService } from '../../core/prisma/prisma.service.js';
 import { GetPredictionDto } from './dto/get-prediction.dto.js';
 
@@ -14,10 +16,13 @@ type PredictionApiResponse = {
 
 @Injectable()
 export class MlPredictionService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly config: ConfigService<EnvConfig, true>,
+  ) {}
 
   async processQueuePrediction(orgId: string, data: GetPredictionDto) {
-    const url = process.env.ML_ENGINE_URL;
+    const url = this.config.get('mlEngineURL', { infer: true });
     if (!url) {
       return { error: 'Missing Environment Variable: ML_ENGINE_URL' };
     }

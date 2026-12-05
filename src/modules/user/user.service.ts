@@ -4,8 +4,6 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import axios from 'axios';
-import jwt from 'jsonwebtoken';
 import type { Prisma } from '../../../generated/prisma/client.js';
 import { PasswordService } from '../../common/services/password.service.js';
 import { PrismaService } from '../../core/prisma/prisma.service.js';
@@ -15,6 +13,8 @@ import type { BaseUserDto } from './dto/create-user.dto.js';
 import { ChangeRoleDto } from './dto/change-role.dto.js';
 import type { CreateUserDto } from './dto/create-user.dto.js';
 import type { UpdateUserDto } from './dto/update-user.dto.js';
+
+export type UserTransaction = Pick<Prisma.TransactionClient, 'user'>;
 
 @Injectable()
 export class UserService {
@@ -26,14 +26,21 @@ export class UserService {
   async createUserAsManager(
     data: BaseUserDto,
     orgId: string,
-    tx: Prisma.TransactionClient,
+    tx: UserTransaction,
   ) {
-    const existingUser = await tx.user.findFirst({
-      where: { OR: [{ email: data.email }, { phone: data.phone }] },
-    });
-    if (existingUser) {
-      throw new ConflictException('User Email or Phone already exists!');
-    }
+  const existingEmail = await tx.user.findUnique({
+    where: { email: data.email },
+  });
+  if (existingEmail) {
+    throw new ConflictException('User with this email already exists!');
+  }
+
+  const existingPhone = await tx.user.findUnique({
+    where: { phone: data.phone },
+  });
+  if (existingPhone) {
+    throw new ConflictException('User with this phone already exists!');
+  }
 
     const { password, ...userData } = data;
     const user = await tx.user.create({
@@ -50,13 +57,19 @@ export class UserService {
   }
 
   async createUser(orgId: string, data: CreateUserDto) {
-    const existingUser = await this.prisma.user.findFirst({
-      where: { OR: [{ email: data.email }, { phone: data.phone }] },
-    });
-    if (existingUser) {
-      throw new ConflictException('User Email or Phone already exists');
-    }
+  const existingEmail = await this.prisma.user.findUnique({
+    where: { email: data.email },
+  });
+  if (existingEmail) {
+    throw new ConflictException('User with this email already exists!');
+  }
 
+  const existingPhone = await this.prisma.user.findUnique({
+    where: { phone: data.phone },
+  });
+  if (existingPhone) {
+    throw new ConflictException('User with this phone already exists!');
+  }
     const service = await this.prisma.service.findUnique({
       where: { id: data.serviceId },
     });
@@ -120,31 +133,9 @@ export class UserService {
       );
     }
 
-    const changedEmail =
-      data.email !== undefined && data.email !== target.email
-        ? data.email
-        : undefined;
-    const managerOrAdmin =
-      target.role === UserRole.MANAGER || target.role === UserRole.ADMIN;
-    const updateData: UpdateUserDto & { isEmailVerified?: boolean } =
-      Object.assign({}, data);
-
-    if (changedEmail !== undefined && managerOrAdmin) {
-      await this.sendVerificationEmail(
-        changedEmail,
-        target.name,
-        jwt.sign(
-          { id: target.id },
-          this.requiredEnvironmentVariable('JWT_SECRET'),
-          { expiresIn: '24h' },
-        ),
-      );
-      updateData.isEmailVerified = false;
-    }
-
     const updated = await this.prisma.user.update({
       where: { id },
-      data: updateData,
+      data,
     });
     return this.withoutPassword(updated);
   }
@@ -191,40 +182,5 @@ export class UserService {
   private withoutPassword<T extends { password: string }>(user: T) {
     const { password: _password, ...userWithoutPassword } = user;
     return userWithoutPassword;
-  }
-
-  async sendVerificationEmail(
-    email: string,
-    name: string,
-    token: string,
-  ): Promise<void> {
-    const appUrl = this.requiredEnvironmentVariable('APP_URL');
-    const sender = this.requiredEnvironmentVariable('BREVO_SENDER');
-    const apiKey = this.requiredEnvironmentVariable('BREVO_API_KEY');
-    const verificationLink = `${appUrl}/api/auth/verify-email?token=${token}`;
-
-    await axios.post(
-      'https://api.brevo.com/v3/smtp/email',
-      {
-        sender: { name: 'QueueEase', email: sender },
-        to: [{ email, name }],
-        subject: 'Verify your email address',
-        htmlContent: `<h2>Hi ${name},</h2><p>Please verify your email address using the link below:</p><a href="${verificationLink}">Verify Email</a><p>This link expires in 24 hours.</p>`,
-      },
-      {
-        headers: {
-          'Content-Type': 'application/json',
-          'api-key': apiKey,
-        },
-      },
-    );
-  }
-
-  private requiredEnvironmentVariable(name: string): string {
-    const value = process.env[name];
-    if (!value) {
-      throw new Error(`Missing Environment Variable: ${name}`);
-    }
-    return value;
   }
 }

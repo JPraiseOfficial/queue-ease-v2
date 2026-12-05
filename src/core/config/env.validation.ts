@@ -1,6 +1,7 @@
 import { plainToInstance } from 'class-transformer';
 import {
   IsEnum,
+  IsInt,
   IsNotEmpty,
   IsNumber,
   IsOptional,
@@ -31,11 +32,15 @@ export class EnvironmentVariables {
 
   @IsString()
   @IsNotEmpty()
-  JWT_SECRET: string;
+  DATABASE_URL: string;
 
   @IsString()
   @IsNotEmpty()
-  BCRYPT_SALT: string;
+  JWT_SECRET: string;
+
+  @IsInt()
+  @Min(4)
+  BCRYPT_SALT: number = 10;
 
   @IsUrl({ require_tld: false })
   @IsNotEmpty()
@@ -44,6 +49,10 @@ export class EnvironmentVariables {
   @IsUrl({ require_tld: false })
   @IsOptional()
   APP_URL: string = 'http://localhost:3000';
+
+  @IsUrl({ require_tld: false })
+  @IsOptional()
+  FRONTEND_URL: string = 'http://localhost:3000';
 
   @IsString()
   @IsNotEmpty()

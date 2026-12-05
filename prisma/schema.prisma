@@ -65,7 +65,7 @@ model User {
   id              String       @id @default(uuid())
   name            String
   email           String       @unique
-  phone           String
+  phone           String       @unique
   password        String
   role            UserRole
   isVerified      Boolean      @default(false)
@@ -74,9 +74,10 @@ model User {
   updatedAt       DateTime     @default(now()) @updatedAt
   orgId           String
   serviceId       String?
-  organization    Organization @relation(fields: [orgId], references: [id])
-  service         Service?     @relation(fields: [serviceId], references: [id])
+  organization    Organization  @relation(fields: [orgId], references: [id])
+  service         Service?      @relation(fields: [serviceId], references: [id])
   tickets         Ticket[]
+  refreshTokens   RefreshToken[]
 }
 
 model Ticket {
@@ -143,4 +144,18 @@ model PasswordResetToken {
   token     String
   expiry    DateTime
   createdAt DateTime @default(now())
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid())
+  tokenHash String    @unique
+  userId    String
+  familyId  String
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
 }

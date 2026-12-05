@@ -1,14 +1,14 @@
+import { ConfigService } from '@nestjs/config';
+import type { EnvConfig } from '../../core/config/configuration.js';
 import { PasswordService } from './password.service.js';
 
 describe('PasswordService', () => {
-  const service = new PasswordService();
+  const config = {
+    get: vi.fn().mockReturnValue(4),
+  } as unknown as ConfigService<EnvConfig, true>;
+  const service = new PasswordService(config);
 
-  afterEach(() => {
-    vi.unstubAllEnvs();
-  });
-
-  it('hashes and verifies passwords', async () => {
-    vi.stubEnv('BCRYPT_SALT', '4');
+  it('hashes and verifies passwords, rejecting the wrong password', async () => {
     const passwordHash = await service.hashPassword('secure password');
 
     expect(passwordHash).not.toBe('secure password');
@@ -20,11 +20,9 @@ describe('PasswordService', () => {
     ).resolves.toBe(false);
   });
 
-  it('rejects invalid bcrypt salt configuration', async () => {
-    vi.stubEnv('BCRYPT_SALT', '3');
-
-    await expect(service.hashPassword('secure password')).rejects.toThrow(
-      'BCRYPT_SALT must be an integer of at least 4',
-    );
+  it('fails predictably for a malformed stored hash', async () => {
+    await expect(
+      service.verifyPassword('password', 'not-a-bcrypt-hash'),
+    ).resolves.toBe(false);
   });
 });

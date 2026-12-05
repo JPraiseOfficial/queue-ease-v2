@@ -8,13 +8,18 @@ import { PrismaService } from '../../core/prisma/prisma.service.js';
 import type { CreateOrganizationDto } from './dto/create-organization.dto.js';
 import type { UpdateOrganizationDto } from './dto/update-organization.dto.js';
 
+export type OrganizationTransaction = Pick<
+  Prisma.TransactionClient,
+  'organization'
+>;
+
 @Injectable()
 export class OrganizationService {
   constructor(private readonly prisma: PrismaService) {}
 
   async createOrganization(
     data: CreateOrganizationDto,
-    tx: Prisma.TransactionClient,
+    tx: OrganizationTransaction,
   ) {
     const existingName = await tx.organization.findUnique({
       where: { name: data.name },

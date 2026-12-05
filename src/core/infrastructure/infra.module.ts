@@ -8,6 +8,7 @@ import { PrismaModule } from '../prisma/prisma.module.js';
 @Module({
   imports: [
     ConfigModule.forRoot({
+      isGlobal: true,
       load: [configuration],
       validate,
     }),

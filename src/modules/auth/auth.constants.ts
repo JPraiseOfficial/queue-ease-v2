@@ -1,0 +1,5 @@
+export const ACCESS_TOKEN_EXPIRES_IN = '30m';
+export const REFRESH_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+export const EMAIL_VERIFICATION_TOKEN_EXPIRES_IN = '30m';
+export const PASSWORD_RESET_TOKEN_EXPIRES_IN = '30m';
+export const PASSWORD_RESET_TOKEN_TTL_MS = 30 * 60 * 1000;
