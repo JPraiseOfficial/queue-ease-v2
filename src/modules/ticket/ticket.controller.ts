@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   HttpCode,
+  NotFoundException,
   Param,
   Post,
 } from '@nestjs/common';
@@ -54,9 +55,15 @@ export class TicketController {
   @Public()
   @HttpCode(201)
   async getOrgServices(@Param() params: OrganizationCodeParamDto) {
+    const organization = await this.ticketService.getOrgServices(
+      params.orgCode,
+    );
+    if (organization.services.length === 0) {
+      throw new NotFoundException("Organization doesn't have any service");
+    }
     return {
       success: true,
-      data: await this.ticketService.getOrgServices(params.orgCode),
+      data: organization,
     };
   }
 }

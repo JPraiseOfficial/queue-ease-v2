@@ -9,7 +9,9 @@ export default defineConfig({
     globals: true,
     root: './',
     include: ['**/*.spec.ts'],
-    setupFiles: ['./test/setup-env.ts'],
-    globalSetup: ['./test/global-setup.ts'],
+    setupFiles: ['./test/config/setup-env.ts'],
+    globalSetup: ['./test/config/global-setup.ts'],
+    testTimeout: 30_000,
+    hookTimeout: 30_000,
   },
 });

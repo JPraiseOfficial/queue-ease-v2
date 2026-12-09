@@ -1,5 +1,9 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../core/prisma/prisma.service.js';
+import {
+  TERMINAL_TICKET_STATUSES,
+  TicketStatus,
+} from '../../common/enums/ticket-status.enum.js';
 
 @Injectable()
 export class QueueService {
@@ -11,26 +15,31 @@ export class QueueService {
     });
 
     if (!service || service.orgId !== orgId) {
-      throw new NotFoundException('Service not found for this organization');
+      throw new NotFoundException('Service not found!');
     }
 
     const pendingTickets = await this.prisma.ticket.findMany({
-      where: { orgId, serviceId, status: 'pending' },
+      where: { orgId, serviceId, status: TicketStatus.PENDING },
       orderBy: { createdAt: 'asc' },
       select: { id: true, ticketNo: true, source: true, createdAt: true },
     });
     const ongoingTicket = await this.prisma.ticket.findMany({
-      where: { orgId, serviceId, status: 'ongoing' },
+      where: { orgId, serviceId, status: TicketStatus.ONGOING },
       orderBy: { createdAt: 'asc' },
       select: { id: true, ticketNo: true, createdAt: true, handledAt: true },
     });
     const completedTickets = await this.prisma.ticket.findMany({
-      where: { orgId, serviceId, status: { in: ['completed', 'noShow'] } },
+      where: {
+        orgId,
+        serviceId,
+        status: { in: [...TERMINAL_TICKET_STATUSES] },
+      },
       orderBy: { createdAt: 'desc' },
       take: 5,
       select: {
         id: true,
         ticketNo: true,
+        status: true,
         waitTime: true,
         createdAt: true,
         completedAt: true,
@@ -48,14 +57,18 @@ export class QueueService {
         queueStatus.noOfTicketsServed -
         queueStatus.noOfnoShowTickets
       : 0;
+    const waitedTickets = completedTickets.filter(
+      (ticket) =>
+        ticket.status === TicketStatus.COMPLETED && ticket.waitTime != null,
+    );
     const avgWaitTimeInMins =
-      completedTickets.length === 0
+      waitedTickets.length === 0
         ? 0
         : Math.round(
-            completedTickets.reduce(
+            waitedTickets.reduce(
               (total, ticket) => total + (ticket.waitTime ?? 0),
               0,
-            ) / completedTickets.length,
+            ) / waitedTickets.length,
           );
     const queueMetrics = {
       orgId,
@@ -65,7 +78,7 @@ export class QueueService {
       noOfTicketsServed: queueStatus?.noOfTicketsServed ?? 0,
       noOfnoShowTickets: queueStatus?.noOfnoShowTickets ?? 0,
       totalInQueue,
-      peopleWaiting: totalInQueue - ongoingTicket.length,
+      peopleWaiting: Math.max(0, totalInQueue - ongoingTicket.length),
       avgWaitTimeInMins,
     };
 
@@ -79,15 +92,38 @@ export class QueueService {
       where: { orgId, date },
       include: { service: { select: { name: true } } },
     });
+
+    const ongoingTickets =
+      queueStatus.length === 0
+        ? []
+        : await this.prisma.ticket.findMany({
+            where: {
+              orgId,
+              status: TicketStatus.ONGOING,
+              serviceId: { in: queueStatus.map((record) => record.serviceId) },
+            },
+            select: { serviceId: true },
+          });
+    const ongoingByService = new Map<string, number>();
+    for (const ticket of ongoingTickets) {
+      ongoingByService.set(
+        ticket.serviceId,
+        (ongoingByService.get(ticket.serviceId) ?? 0) + 1,
+      );
+    }
+
     const queueSnapshot = queueStatus.map((record) => {
       const completedCount =
         record.noOfTicketsServed + record.noOfnoShowTickets;
-      const waitingCount = record.totalTicketsDisbursed - completedCount;
+      const waitingCount = Math.max(
+        0,
+        record.totalTicketsDisbursed - completedCount,
+      );
       return {
         serviceName: record.service.name,
         waitingCount,
         completedCount,
-        status: waitingCount !== 0 ? 'active' : 'Inactive',
+        status: waitingCount > 0 ? 'active' : 'Inactive',
       };
     });
 
@@ -98,10 +134,17 @@ export class QueueService {
           (total, record) => total + record.noOfTicketsServed,
           0,
         ),
-        waitingCustomers: queueSnapshot.reduce(
-          (total, record) => total + record.waitingCount,
-          0,
-        ),
+        waitingCustomers: queueStatus.reduce((total, record) => {
+          const ongoing = ongoingByService.get(record.serviceId) ?? 0;
+          const waiting = Math.max(
+            0,
+            record.totalTicketsDisbursed -
+              record.noOfTicketsServed -
+              record.noOfnoShowTickets -
+              ongoing,
+          );
+          return total + waiting;
+        }, 0),
       },
       queueSnapshot,
     };

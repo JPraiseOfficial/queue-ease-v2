@@ -105,7 +105,7 @@ model Ticket {
   // Partial Index for Ongoing Tickets
   @@index([orgId, serviceId, createdAt(sort: Asc)], where: raw("status = 'ongoing'"), map: "idx_org_service_ongoing_tickets")
   // Partial Index for Answered Tickets
-  @@index([orgId, serviceId, createdAt(sort: Desc)], where: raw("status IN ('served', 'no_show')"), map: "idx_org_service_completed_tickets_today")
+  @@index([orgId, serviceId, createdAt(sort: Desc)], where: raw("status IN ('completed', 'noShow')"), map: "idx_org_service_completed_tickets_today")
 }
 
 model QueueRecord {

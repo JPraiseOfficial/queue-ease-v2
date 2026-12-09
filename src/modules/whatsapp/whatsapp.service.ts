@@ -107,13 +107,18 @@ export class WhatsAppService {
         if (error instanceof NotFoundException) {
           await this.sendMessage(
             from,
-            error.message === "Organization doesn't have any service"
-              ? 'The organization has no services available at the moment.'
-              : 'Organization not found! Please, contact the organization for the right code.',
+            'Organization not found! Please, contact the organization for the right code.',
           );
           return;
         }
         throw error;
+      }
+      if (org.services.length === 0) {
+        await this.sendMessage(
+          from,
+          'The organization has no services available at the moment.',
+        );
+        return;
       }
       const serviceList = org.services
         .map((service, index) => `${index + 1}. ${service.name}`)
