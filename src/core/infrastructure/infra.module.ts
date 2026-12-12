@@ -3,6 +3,7 @@ import { ConfigModule } from '@nestjs/config';
 import configuration from '../config/configuration.js';
 import { validate } from '../config/env.validation.js';
 import { PrismaModule } from '../prisma/prisma.module.js';
+import { BullmqModule } from '../bullmq/bullmq.module.js';
 
 @Global()
 @Module({
@@ -13,7 +14,8 @@ import { PrismaModule } from '../prisma/prisma.module.js';
       validate,
     }),
     PrismaModule,
+    BullmqModule,
   ],
-  exports: [ConfigModule, PrismaModule],
+  exports: [ConfigModule, PrismaModule, BullmqModule],
 })
 export class InfraModule {}

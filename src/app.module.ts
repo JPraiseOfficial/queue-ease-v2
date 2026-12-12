@@ -11,6 +11,7 @@ import { WhatsAppModule } from './modules/whatsapp/whatsapp.module.js';
 import { InfraModule } from './core/infrastructure/infra.module.js';
 import { GlobalProvidersModule } from './core/global-providers.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
+import { EmailModule } from './modules/email/email.module.js';
 
 @Module({
   imports: [
@@ -24,6 +25,7 @@ import { AuthModule } from './modules/auth/auth.module.js';
     MlPredictionModule,
     WhatsAppModule,
     AuthModule,
+    EmailModule,
   ],
   controllers: [AppController],
   providers: [AppService],

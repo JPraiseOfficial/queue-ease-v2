@@ -1,14 +1,14 @@
 import {
   BadRequestException,
-  ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { randomUUID } from 'node:crypto';
-import { Prisma } from '../../../generated/prisma/client.js';
 import { UserRole } from '../../../generated/prisma/enums.js';
 import type { AuthenticatedUser } from '../../common/types/authenticated-request.js';
 import { PasswordService } from '../../common/services/password.service.js';
@@ -19,25 +19,27 @@ import {
 import { PrismaService } from '../../core/prisma/prisma.service.js';
 import { OrganizationService } from '../organization/organization.service.js';
 import { UserService } from '../user/user.service.js';
+import { EmailProducer } from '../email/email.producer.js';
 import {
   ACCESS_TOKEN_EXPIRES_IN,
   EMAIL_VERIFICATION_TOKEN_EXPIRES_IN,
   PASSWORD_RESET_TOKEN_TTL_MS,
   REFRESH_TOKEN_TTL_MS,
 } from './auth.constants.js';
-import { AuthEmailService } from './auth-email.service.js';
 import type { ChangePasswordDto } from './dto/change-password.dto.js';
 import type { SignupDto } from './dto/signup.dto.js';
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly userService: UserService,
     private readonly organizationService: OrganizationService,
     private readonly jwtService: JwtService,
     private readonly passwordService: PasswordService,
-    private readonly authEmailService: AuthEmailService,
+    private readonly emailProducer: EmailProducer,
   ) {}
 
   async signup(data: SignupDto) {
@@ -60,11 +62,17 @@ export class AuthService {
       { id: user.id },
       { expiresIn: EMAIL_VERIFICATION_TOKEN_EXPIRES_IN },
     );
-    await this.authEmailService.sendVerificationEmail(
-      user.email,
-      user.name,
-      verificationToken,
-    );
+    void this.emailProducer
+      .enqueueVerificationEmail({
+        email: user.email,
+        name: user.name,
+        token: verificationToken,
+      })
+      .catch((error: unknown) => {
+        this.logger.warn(
+          `Failed to queue verification email for ${user.email}: ${this.describeError(error)}`,
+        );
+      });
 
     const token = await this.generateAccessToken({
       id: user.id,
@@ -238,10 +246,15 @@ export class AuthService {
       { id: user.id },
       { expiresIn: EMAIL_VERIFICATION_TOKEN_EXPIRES_IN },
     );
-    await this.authEmailService.sendVerificationEmail(
-      user.email,
-      user.name,
-      verificationToken,
+    await this.enqueueOrFail(
+      () =>
+        this.emailProducer.enqueueVerificationEmail({
+          email: user.email,
+          name: user.name,
+          token: verificationToken,
+        }),
+      'Unable to send Verification mail. Please, try again later',
+      `Failed to enqueue verification email for ${user.email}`,
     );
 
     return { message: 'Verification email sent successfully' };
@@ -267,10 +280,15 @@ export class AuthService {
       create: { email, token, expiry },
     });
 
-    await this.authEmailService.sendPasswordResetEmail(
-      user.email,
-      user.name,
-      token,
+    await this.enqueueOrFail(
+      () =>
+        this.emailProducer.enqueuePasswordResetEmail({
+          email: user.email,
+          name: user.name,
+          token,
+        }),
+      'Unable to send Password Reset mail. Please, try again later',
+      `Failed to enqueue password reset email for ${user.email}`,
     );
 
     return { message: 'Password reset email sent successfully' };
@@ -326,6 +344,26 @@ export class AuthService {
       message:
         'Password reset successfully. Please login with your new password',
     };
+  }
+
+  private async enqueueOrFail(
+    enqueue: () => Promise<unknown>,
+    publicMessage: string,
+    logContext: string,
+  ): Promise<void> {
+    try {
+      await enqueue();
+    } catch (error) {
+      this.logger.error(
+        `${logContext}: ${this.describeError(error)}`,
+        error instanceof Error ? error.stack : undefined,
+      );
+      throw new ServiceUnavailableException(publicMessage);
+    }
+  }
+
+  private describeError(error: unknown): string {
+    return error instanceof Error ? error.message : String(error);
   }
 
   private async createRefreshToken(

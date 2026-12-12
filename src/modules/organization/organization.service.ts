@@ -67,34 +67,10 @@ export class OrganizationService {
       }
     }
 
-    try {
-      return await this.prisma.organization.update({ where: { id }, data });
-    } catch (error) {
-      if (
-        typeof error === 'object' &&
-        error !== null &&
-        'code' in error &&
-        error.code === 'P2025'
-      ) {
-        throw new NotFoundException('Organization does not exist.');
-      }
-      throw error;
-    }
+    return this.prisma.organization.update({ where: { id }, data });
   }
 
   async deleteOrganization(id: string): Promise<void> {
-    try {
-      await this.prisma.organization.delete({ where: { id } });
-    } catch (error) {
-      if (
-        typeof error === 'object' &&
-        error !== null &&
-        'code' in error &&
-        error.code === 'P2025'
-      ) {
-        throw new NotFoundException('Organization does not exist.');
-      }
-      throw error;
-    }
+    await this.prisma.organization.delete({ where: { id } });
   }
 }

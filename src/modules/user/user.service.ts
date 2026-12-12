@@ -28,19 +28,19 @@ export class UserService {
     orgId: string,
     tx: UserTransaction,
   ) {
-  const existingEmail = await tx.user.findUnique({
-    where: { email: data.email },
-  });
-  if (existingEmail) {
-    throw new ConflictException('User with this email already exists!');
-  }
+    const existingEmail = await tx.user.findUnique({
+      where: { email: data.email },
+    });
+    if (existingEmail) {
+      throw new ConflictException('User with this email already exists!');
+    }
 
-  const existingPhone = await tx.user.findUnique({
-    where: { phone: data.phone },
-  });
-  if (existingPhone) {
-    throw new ConflictException('User with this phone already exists!');
-  }
+    const existingPhone = await tx.user.findUnique({
+      where: { phone: data.phone },
+    });
+    if (existingPhone) {
+      throw new ConflictException('User with this phone already exists!');
+    }
 
     const { password, ...userData } = data;
     const user = await tx.user.create({
@@ -57,19 +57,19 @@ export class UserService {
   }
 
   async createUser(orgId: string, data: CreateUserDto) {
-  const existingEmail = await this.prisma.user.findUnique({
-    where: { email: data.email },
-  });
-  if (existingEmail) {
-    throw new ConflictException('User with this email already exists!');
-  }
+    const existingEmail = await this.prisma.user.findUnique({
+      where: { email: data.email },
+    });
+    if (existingEmail) {
+      throw new ConflictException('User with this email already exists!');
+    }
 
-  const existingPhone = await this.prisma.user.findUnique({
-    where: { phone: data.phone },
-  });
-  if (existingPhone) {
-    throw new ConflictException('User with this phone already exists!');
-  }
+    const existingPhone = await this.prisma.user.findUnique({
+      where: { phone: data.phone },
+    });
+    if (existingPhone) {
+      throw new ConflictException('User with this phone already exists!');
+    }
     const service = await this.prisma.service.findUnique({
       where: { id: data.serviceId },
     });

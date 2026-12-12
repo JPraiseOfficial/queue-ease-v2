@@ -42,9 +42,27 @@ export class EnvironmentVariables {
   @Min(4)
   BCRYPT_SALT: number = 10;
 
+  @IsString()
+  @IsNotEmpty()
+  REDIS_HOST: string;
+
+  @IsInt()
+  @Min(1)
+  @Max(65535)
+  @IsOptional()
+  REDIS_PORT: number = 6379;
+
+  @IsString()
+  @IsOptional()
+  REDIS_PASSWORD?: string;
+
   @IsUrl({ require_tld: false })
   @IsNotEmpty()
   ML_ENGINE_URL: string;
+
+  @IsString()
+  @IsOptional()
+  APP_NAME: string = 'QueueEase';
 
   @IsUrl({ require_tld: false })
   @IsOptional()
@@ -59,8 +77,12 @@ export class EnvironmentVariables {
   BREVO_API_KEY: string;
 
   @IsString()
-  @IsOptional()
-  BREVO_SENDER: string = 'QueueEase';
+  @IsNotEmpty()
+  BREVO_SENDER_NAME: string;
+
+  @IsString()
+  @IsNotEmpty()
+  BREVO_SENDER_EMAIL: string;
 
   @IsString()
   @IsNotEmpty()

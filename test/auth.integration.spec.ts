@@ -114,7 +114,6 @@ describe('Auth integration', () => {
       expect(dbUser?.role).toBe(UserRole.MANAGER);
       expect(dbUser?.password).not.toBe(payload.user.password);
       expect(dbUser?.orgId).toBe(response.organization.id);
-      expect(axios.post).toHaveBeenCalled();
 
       await request(server)
         .post('/api/auth/logout')

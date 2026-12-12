@@ -4,9 +4,11 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  Logger,
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
+import type { MockInstance } from 'vitest';
 import { Prisma } from '../../../generated/prisma/client.js';
 import { UserRole } from '../../../generated/prisma/enums.js';
 import { PasswordService } from '../../common/services/password.service.js';
@@ -36,7 +38,7 @@ import {
   EMAIL_VERIFICATION_TOKEN_EXPIRES_IN,
   REFRESH_TOKEN_TTL_MS,
 } from './auth.constants.js';
-import { AuthEmailService } from './auth-email.service.js';
+import { EmailProducer } from '../email/email.producer.js';
 import { AuthService } from './auth.service.js';
 
 describe('AuthService', () => {
@@ -54,13 +56,11 @@ describe('AuthService', () => {
   let organizationService: { createOrganization: MockFn };
   let jwtService: { signAsync: MockFn; verifyAsync: MockFn };
   let passwordService: { hashPassword: MockFn; verifyPassword: MockFn };
-  let authEmailService: {
-    sendVerificationEmail: MockFn;
-    sendPasswordResetEmail: MockFn;
+  let emailProducer: {
+    enqueueVerificationEmail: MockFn;
+    enqueuePasswordResetEmail: MockFn;
   };
-  // Planned BullMQ contract. AuthService does not inject this yet, so the queue
-  // assertion below is expected to fail until the queue is wired.
-  let emailQueue: { add: MockFn };
+  let errorSpy: MockInstance;
 
   const organization = buildOrganization();
   const manager = buildManager({
@@ -93,6 +93,10 @@ describe('AuthService', () => {
   });
 
   beforeEach(async () => {
+    errorSpy = vi
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => undefined);
+
     tx = {
       user: { update: vi.fn() },
       passwordResetToken: { delete: vi.fn() },
@@ -111,11 +115,10 @@ describe('AuthService', () => {
     organizationService = { createOrganization: vi.fn() };
     jwtService = { signAsync: vi.fn(), verifyAsync: vi.fn() };
     passwordService = { hashPassword: vi.fn(), verifyPassword: vi.fn() };
-    authEmailService = {
-      sendVerificationEmail: vi.fn(),
-      sendPasswordResetEmail: vi.fn(),
+    emailProducer = {
+      enqueueVerificationEmail: vi.fn(),
+      enqueuePasswordResetEmail: vi.fn(),
     };
-    emailQueue = { add: vi.fn() };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -125,18 +128,22 @@ describe('AuthService', () => {
         { provide: OrganizationService, useValue: organizationService },
         { provide: JwtService, useValue: jwtService },
         { provide: PasswordService, useValue: passwordService },
-        { provide: AuthEmailService, useValue: authEmailService },
+        { provide: EmailProducer, useValue: emailProducer },
       ],
     }).compile();
 
     service = module.get(AuthService);
   });
 
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   describe('signup', () => {
     beforeEach(() => {
       organizationService.createOrganization.mockResolvedValue(organization);
       userService.createUserAsManager.mockResolvedValue(managerPublic);
-      authEmailService.sendVerificationEmail.mockResolvedValue(undefined);
+      emailProducer.enqueueVerificationEmail.mockResolvedValue(undefined);
       jwtService.signAsync.mockResolvedValue('signed-token');
       prisma.refreshToken.create.mockResolvedValue({});
     });
@@ -174,7 +181,7 @@ describe('AuthService', () => {
       );
     });
 
-    it('signs a 30 minute verification token and sends the verification email', async () => {
+    it('signs a 30 minute verification token and enqueues the verification email', async () => {
       await service.signup(signupDto);
 
       expect(jwtService.signAsync).toHaveBeenNthCalledWith(
@@ -182,11 +189,11 @@ describe('AuthService', () => {
         { id: manager.id },
         { expiresIn: EMAIL_VERIFICATION_TOKEN_EXPIRES_IN },
       );
-      expect(authEmailService.sendVerificationEmail).toHaveBeenCalledWith(
-        manager.email,
-        manager.name,
-        'signed-token',
-      );
+      expect(emailProducer.enqueueVerificationEmail).toHaveBeenCalledWith({
+        email: manager.email,
+        name: manager.name,
+        token: 'signed-token',
+      });
     });
 
     it('returns an opaque refresh token and stores only its hash', async () => {
@@ -219,11 +226,20 @@ describe('AuthService', () => {
       await service.signup(signupDto);
 
       expect(userService.createUserAsManager).toHaveBeenCalledTimes(1);
-      expect(emailQueue.add).toHaveBeenCalledWith('send-verification-email', {
+      expect(emailProducer.enqueueVerificationEmail).toHaveBeenCalledWith({
         email: manager.email,
         name: manager.name,
         token: 'signed-token',
       });
+    });
+
+    it('still completes signup when queueing the verification email fails', async () => {
+      emailProducer.enqueueVerificationEmail.mockRejectedValue(
+        new Error('Redis unavailable'),
+      );
+
+      await expect(service.signup(signupDto)).resolves.toBeDefined();
+      expect(userService.createUserAsManager).toHaveBeenCalledTimes(1);
     });
 
     it('stops before creating a user or sending email when organization creation fails', async () => {
@@ -235,7 +251,7 @@ describe('AuthService', () => {
         ConflictException,
       );
       expect(userService.createUserAsManager).not.toHaveBeenCalled();
-      expect(authEmailService.sendVerificationEmail).not.toHaveBeenCalled();
+      expect(emailProducer.enqueueVerificationEmail).not.toHaveBeenCalled();
     });
 
     it('skips email sending when user creation fails', async () => {
@@ -246,7 +262,7 @@ describe('AuthService', () => {
       await expect(service.signup(signupDto)).rejects.toBeInstanceOf(
         ConflictException,
       );
-      expect(authEmailService.sendVerificationEmail).not.toHaveBeenCalled();
+      expect(emailProducer.enqueueVerificationEmail).not.toHaveBeenCalled();
     });
 
     it('propagates transaction callback rejections unchanged', async () => {
@@ -283,7 +299,7 @@ describe('AuthService', () => {
       userService.createUserAsManager.mockRejectedValueOnce(conflict);
 
       await expect(service.signup(signupDto)).rejects.toBe(conflict);
-      expect(authEmailService.sendVerificationEmail).not.toHaveBeenCalled();
+      expect(emailProducer.enqueueVerificationEmail).not.toHaveBeenCalled();
     });
 
     it('propagates access-token signing failure and returns no success payload', async () => {
@@ -649,7 +665,7 @@ describe('AuthService', () => {
         isEmailVerified: false,
       });
       jwtService.signAsync.mockResolvedValue('resent-token');
-      authEmailService.sendVerificationEmail.mockResolvedValue(undefined);
+      emailProducer.enqueueVerificationEmail.mockResolvedValue(undefined);
 
       await expect(
         service.resendVerificationEmail(manager.id),
@@ -658,10 +674,30 @@ describe('AuthService', () => {
         { id: manager.id },
         { expiresIn: EMAIL_VERIFICATION_TOKEN_EXPIRES_IN },
       );
-      expect(authEmailService.sendVerificationEmail).toHaveBeenCalledWith(
-        manager.email,
-        manager.name,
-        'resent-token',
+      expect(emailProducer.enqueueVerificationEmail).toHaveBeenCalledWith({
+        email: manager.email,
+        name: manager.name,
+        token: 'resent-token',
+      });
+    });
+
+    it('fails with a short 503 message and logs the underlying verification queue error', async () => {
+      prisma.user.findUnique.mockResolvedValue({
+        ...manager,
+        isEmailVerified: false,
+      });
+      jwtService.signAsync.mockResolvedValue('resent-token');
+      const failure = new Error('Redis unavailable');
+      emailProducer.enqueueVerificationEmail.mockRejectedValue(failure);
+
+      await expect(
+        service.resendVerificationEmail(manager.id),
+      ).rejects.toMatchObject({
+        message: 'Unable to send Verification mail. Please, try again later',
+      });
+      expect(errorSpy).toHaveBeenCalledWith(
+        `Failed to enqueue verification email for ${manager.email}: Redis unavailable`,
+        failure.stack,
       );
     });
 
@@ -682,7 +718,7 @@ describe('AuthService', () => {
       await expect(
         service.resendVerificationEmail(manager.id),
       ).rejects.toBeInstanceOf(BadRequestException);
-      expect(authEmailService.sendVerificationEmail).not.toHaveBeenCalled();
+      expect(emailProducer.enqueueVerificationEmail).not.toHaveBeenCalled();
     });
   });
 
@@ -693,7 +729,7 @@ describe('AuthService', () => {
         isEmailVerified: true,
       });
       prisma.passwordResetToken.upsert.mockResolvedValue({});
-      authEmailService.sendPasswordResetEmail.mockResolvedValue(undefined);
+      emailProducer.enqueuePasswordResetEmail.mockResolvedValue(undefined);
 
       await expect(service.forgotPassword(manager.email)).resolves.toEqual({
         message: expect.any(String),
@@ -714,10 +750,28 @@ describe('AuthService', () => {
       expect(upsert.create.expiry.getTime()).toBeLessThan(
         Date.now() + 35 * 60 * 1000,
       );
-      expect(authEmailService.sendPasswordResetEmail).toHaveBeenCalledWith(
-        manager.email,
-        manager.name,
-        upsert.create.token,
+      expect(emailProducer.enqueuePasswordResetEmail).toHaveBeenCalledWith({
+        email: manager.email,
+        name: manager.name,
+        token: upsert.create.token,
+      });
+    });
+
+    it('fails with a short 503 message and logs the underlying reset queue error', async () => {
+      userService.getUserByEmail.mockResolvedValue({
+        ...manager,
+        isEmailVerified: true,
+      });
+      prisma.passwordResetToken.upsert.mockResolvedValue({});
+      const failure = new Error('Redis unavailable');
+      emailProducer.enqueuePasswordResetEmail.mockRejectedValue(failure);
+
+      await expect(service.forgotPassword(manager.email)).rejects.toMatchObject({
+        message: 'Unable to send Password Reset mail. Please, try again later',
+      });
+      expect(errorSpy).toHaveBeenCalledWith(
+        `Failed to enqueue password reset email for ${manager.email}: Redis unavailable`,
+        failure.stack,
       );
     });
 
@@ -727,7 +781,7 @@ describe('AuthService', () => {
         isEmailVerified: true,
       });
       prisma.passwordResetToken.upsert.mockResolvedValue({});
-      authEmailService.sendPasswordResetEmail.mockResolvedValue(undefined);
+      emailProducer.enqueuePasswordResetEmail.mockResolvedValue(undefined);
 
       await service.forgotPassword(manager.email);
 

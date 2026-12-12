@@ -1,5 +1,6 @@
 export interface EnvConfig {
   app: {
+    name: string;
     env: string;
     port: number;
     url: string;
@@ -7,6 +8,11 @@ export interface EnvConfig {
   };
   database: {
     url: string;
+  };
+  redis: {
+    host: string;
+    port: number;
+    password?: string;
   };
   jwt: {
     secret: string;
@@ -17,7 +23,10 @@ export interface EnvConfig {
   mlEngineURL: string;
   brevo: {
     apiKey: string;
-    sender: string;
+    sender: {
+      name: string;
+      email: string;
+    };
   };
   whatsapp: {
     token: string;
@@ -30,6 +39,7 @@ export interface EnvConfig {
 export default () =>
   ({
     app: {
+      name: process.env.APP_NAME ?? 'QueueEase',
       env: process.env.NODE_ENV ?? 'development',
       port: parseInt(process.env.PORT ?? '3000'),
       url: process.env.APP_URL ?? 'localhost',
@@ -37,6 +47,11 @@ export default () =>
     },
     database: {
       url: process.env.DATABASE_URL ?? '',
+    },
+    redis: {
+      host: process.env.REDIS_HOST ?? '',
+      port: parseInt(process.env.REDIS_PORT ?? '6379'),
+      password: process.env.REDIS_PASSWORD,
     },
     jwt: {
       secret: process.env.JWT_SECRET ?? '',
@@ -47,7 +62,10 @@ export default () =>
     mlEngineURL: process.env.ML_ENGINE_URL ?? '',
     brevo: {
       apiKey: process.env.BREVO_API_KEY ?? '',
-      sender: process.env.BREVO_SENDER ?? 'QueueEase',
+      sender: {
+        name: process.env.BREVO_SENDER_NAME ?? 'QueueEase',
+        email: process.env.BREVO_SENDER_EMAIL ?? '',
+      },
     },
     whatsapp: {
       token: process.env.WHATSAPP_TOKEN ?? '',
