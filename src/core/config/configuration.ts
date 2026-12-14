@@ -33,6 +33,7 @@ export interface EnvConfig {
     phoneNumberId: string;
     businessAccountId: string;
     verifyToken: string;
+    appSecret: string;
   };
 }
 
@@ -72,5 +73,6 @@ export default () =>
       phoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID ?? '',
       businessAccountId: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID ?? '',
       verifyToken: process.env.WHATSAPP_VERIFY_TOKEN ?? '',
+      appSecret: process.env.WHATSAPP_APP_SECRET ?? '',
     },
   }) satisfies EnvConfig;

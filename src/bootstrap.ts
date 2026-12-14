@@ -20,7 +20,7 @@ export function configureApp<T extends INestApplication>(app: T): T {
 export async function bootstrap(
   module: Type<unknown> = AppModule,
 ): Promise<void> {
-  const app = await NestFactory.create(module);
+  const app = await NestFactory.create(module, { rawBody: true });
   configureApp(app);
 
   const config = app.get(ConfigService<EnvConfig, true>);

@@ -99,6 +99,10 @@ export class EnvironmentVariables {
   @IsString()
   @IsNotEmpty()
   WHATSAPP_VERIFY_TOKEN: string;
+
+  @IsString()
+  @IsNotEmpty()
+  WHATSAPP_APP_SECRET: string;
 }
 
 export function validate(config: Record<string, unknown>) {

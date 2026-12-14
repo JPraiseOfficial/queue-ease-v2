@@ -1,22 +1,28 @@
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import {
   Controller,
-  Body,
   ForbiddenException,
   Get,
+  Headers,
   HttpCode,
-  Logger,
   Post,
   Query,
+  Req,
+  UnauthorizedException,
+  type RawBodyRequest,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type { Request } from 'express';
 import { Public } from '../../common/decorators/public.decorator.js';
-import { WhatsAppWebhookDto } from './dto/whatsapp-webhook.dto.js';
+import type { EnvConfig } from '../../core/config/configuration.js';
 import { WhatsAppService } from './whatsapp.service.js';
 
 @Controller('whatsapp')
 export class WhatsAppController {
-  private readonly logger = new Logger(WhatsAppController.name);
-
-  constructor(private readonly whatsappService: WhatsAppService) {}
+  constructor(
+    private readonly whatsappService: WhatsAppService,
+    private readonly config: ConfigService<EnvConfig, true>,
+  ) {}
 
   @Get('webhook')
   @Public()
@@ -39,15 +45,33 @@ export class WhatsAppController {
   @Post('webhook')
   @Public()
   @HttpCode(200)
-  async handleWebhook(@Body() body: WhatsAppWebhookDto) {
-    try {
-      await this.whatsappService.handleWebhook(body);
-    } catch (error) {
-      this.logger.error(
-        'Failed to process WhatsApp webhook payload',
-        error instanceof Error ? error.stack : undefined,
-      );
+  handleWebhook(
+    @Headers('x-hub-signature-256') signature: string | undefined,
+    @Req() request: RawBodyRequest<Request>,
+  ): Promise<string> {
+    if (!this.isValidSignature(request.rawBody, signature)) {
+      throw new UnauthorizedException('Invalid webhook signature');
     }
-    return 'OK';
+
+    return this.whatsappService.handleWebhook(request.body);
+  }
+
+  private isValidSignature(
+    rawBody: Buffer | undefined,
+    signature: string | undefined,
+  ): boolean {
+    if (!rawBody || !signature) return false;
+
+    const secret = this.config.get('whatsapp.appSecret', { infer: true });
+    if (!secret) return false;
+
+    const [scheme, digest] = signature.split('=');
+    if (scheme !== 'sha256' || !digest) return false;
+
+    const expected = createHmac('sha256', secret).update(rawBody).digest();
+    const received = Buffer.from(digest, 'hex');
+    return (
+      expected.length === received.length && timingSafeEqual(expected, received)
+    );
   }
 }
