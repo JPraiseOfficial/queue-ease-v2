@@ -8,6 +8,7 @@ import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module.js';
 import type { EnvConfig } from './core/config/configuration.js';
+import { setupSwagger } from './core/swagger/swagger.setup.js';
 
 export function configureApp<T extends INestApplication>(app: T): T {
   app.setGlobalPrefix('api', {
@@ -24,7 +25,8 @@ export async function bootstrap(
   configureApp(app);
 
   const config = app.get(ConfigService<EnvConfig, true>);
-  const isProduction = config.get('app.env', { infer: true }) === 'production';
+  const environment = config.get('app.env', { infer: true });
+  const isProduction = environment === 'production';
 
   app.enableCors({
     origin: isProduction
@@ -33,6 +35,12 @@ export async function bootstrap(
     credentials: true,
     allowedHeaders: ['Content-Type', 'Authorization'],
   });
+
+  // Swagger is a developer-facing tool, so it is deliberately skipped in tests.
+  // Integration and e2e tests use configureApp() directly, which never mounts it.
+  if (environment !== 'test') {
+    setupSwagger(app);
+  }
 
   await app.listen(config.get('app.port', { infer: true }));
 }

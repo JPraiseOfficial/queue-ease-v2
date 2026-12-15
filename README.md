@@ -1,118 +1,172 @@
 # QueueEase API
 
-QueueEase is the backend API for a modern, efficient queue management system. It's designed to help organizations streamline their customer flow, reduce wait times, and improve service quality. It provides endpoints for managing organizations, services, users, and customer tickets, along with collecting metrics for performance analysis.
+QueueEase is a virtual queue management platform designed to eliminate the inconvenience of long physical queues in places such as banks, schools, and other service-oriented organizations. The platform enables organizations to digitize and streamline their queue management processes, allowing customers to join queues remotely through a web link or WhatsApp instead of physically waiting in line. Users can monitor their queue position and estimated waiting time, giving them the flexibility to arrive at the organization when their turn is approaching.
 
-## ✨ Features
+## Features
 
-*   **Organization Management:** Create and manage multiple organizations.
-*   **Service & User Management:** Define services within an organization and assign users to them.
-*   **Ticketing System:** Create, update, and manage customer tickets from various sources.
-*   **Live Queue Tracking:** Real-time queue booking and wait time prediction.
-*   **Queue Analytics:** Collect daily and hourly metrics to analyze queue performance.
-*   **Authentication:** Secure endpoints for users and organization management.
+- **Organizations and services:** Create and manage organizations, services, departments, opening schedules, queue prefixes, and daily capacity.
+- **Users and roles:** Manage `MANAGER`, `ADMIN`, and `STAFF` users with role-based access control.
+- **Authentication:** Email/password signup with verification, JWT access tokens, rotating refresh tokens with family-based reuse detection, email verification (with resend), password reset, and authenticated password change.
+- **Ticketing:** Public ticket creation, atomic compare-and-swap “serve next” ticket claiming so two staff never pick the same ticket, completion/no-show handling, and daily queue records.
+- **Live queue tracking:** Per-service and organization-wide queue status, waiting counts, active queues, and recent completed tickets.
+- **Queue analytics:** Daily totals for tickets disbursed, served, no-shows, and average wait times.
+- **Transactional email:** Verification and password-reset emails sent through Brevo with BullMQ retries and exponential backoff.
+- **WhatsApp bot:** Meta WhatsApp Cloud API webhook handling, signature verification, Redis-backed conversation sessions, BullMQ message processing, and `lastMessageId`-based idempotency.
+- **API documentation:** Interactive Swagger/OpenAPI docs generated from the NestJS controllers and DTOs.
+- **Testing:** Vitest unit tests plus PostgreSQL/Redis-backed integration and end-to-end tests with Supertest.
 
-## 🛠️ Technologies Used
+## Technologies Used
 
-*   **[Node.js](https://nodejs.org/)**: JavaScript runtime environment.
-*   **[Express.js](https://expressjs.com/)**: Web framework for Node.js.
-*   **[TypeScript](https://www.typescriptlang.org/)**: Typed superset of JavaScript.
-*   **[Prisma](https://www.prisma.io/)**: Next-generation ORM for Node.js and TypeScript.
-*   **[PostgreSQL](https://www.postgresql.org/)**: Recommended database.
+- **NestJS** — modular Node.js framework
+- **TypeScript** — typed JavaScript
+- **Express** — HTTP adapter
+- **Prisma** — ORM and migrations
+- **PostgreSQL** — primary database
+- **Redis + BullMQ** — queues, retries, and WhatsApp session storage
+- **JWT** — access and refresh tokens
+- **bcryptjs** — password hashing
+- **class-validator / class-transformer** — request validation and transformation
+- **Brevo API** — transactional email delivery
+- **WhatsApp Cloud API** — customer messaging
+- **Swagger / OpenAPI** — API documentation
+- **Vitest + Supertest** — unit, integration, and end-to-end testing
+
+## Project Structure
+
+```text
+src/
+  common/        Shared decorators, enums, types, services, and utilities
+  core/          Configuration, Prisma, BullMQ, filters, and Swagger setup
+  modules/       Feature modules
+  app.module.ts  Root application module
+  bootstrap.ts   App configuration and startup
+prisma/          Prisma schema and migrations
+test/            Unit, integration, and e2e support
+generated/       Generated Prisma client (created by Prisma)
+```
 
 ## 🚀 Getting Started
 
-Follow these instructions to get a copy of the project up and running on your local machine for development and testing purposes.
-
 ### Prerequisites
 
-*   Node.js (v18 or later recommended)
-*   npm, yarn, or pnpm
-*   A running PostgreSQL database instance.
+- Node.js `20.19+` or `22.12+`
+- npm
+- A running PostgreSQL database
+- A running Redis instance
 
-### Setup and Installation
+### Installation
 
-1.  **Clone the repository:**
-    ```bash
-    git clone <your-repository-url>
-    cd queue-ease-apis
-    ```
+1. **Clone the repository and install dependencies**
 
-2.  **Install dependencies:**
-    ```bash
-    npm install
-    ```
+   ```bash
+   git clone https://github.com/JPraiseOfficial/queue-ease-v2.git
+   cd queue-ease-apis-v2
+   npm install
+   ```
 
-3.  **Set up environment variables:**
+2. **Create the environment file**
 
-    Create a `.env` file in the root of the project by copying the example file:
+   ```bash
+   cp .env.example .env
+   ```
 
-    ```bash
-    cp .env.example .env
-    ```
+   Fill in every required value in `.env`. The example file documents the database, server, JWT, Redis, email, WhatsApp, and application URL settings.
 
-    Now, open the `.env` file and fill in the required environment variables, especially your `DATABASE_URL`.
+3. **Run database migrations**
 
-4.  **Run database migrations:**
+   ```bash
+   npx prisma migrate dev
+   ```
 
-    Prisma needs to sync the schema with your database.
 
-    ```bash
-    npx prisma migrate dev
-    ```
+4. **Start the development server**
 
-5.  **Generate Prisma Client:**
+   ```bash
+   npm run start:dev
+   ```
 
-    This step is usually done automatically after migrations, but you can run it manually if needed.
+   The API runs on the port configured in `.env` (default `3000`).
 
-    ```bash
-    npx prisma generate
-    ```
+5. **Build for production**
 
-6.  **Run the development server:**
+   ```bash
+   npm run build
+   npm run start:prod
+   ```
 
-    ```bash
-    npm run dev
-    ```
+### Required variables
 
-    The server should now be running on the port specified in your `.env` file (default is `3000`).
+The most important environment variables are listed below; see `.env.example` for the full set.
 
-##  API Documentation
+| Variable | Required | Purpose |
+| :--- | :--- | :--- |
+| `DATABASE_URL` | Yes | PostgreSQL connection string used by Prisma. |
+| `REDIS_HOST` / `REDIS_PORT` / `REDIS_PASSWORD` | Yes / Yes / No | Redis connection for BullMQ queues and WhatsApp session storage. |
+| `JWT_SECRET` | Yes | Signs access tokens, refresh tokens, email-verification tokens, and password-reset tokens. |
+| `BREVO_API_KEY` | Yes | Sends verification and password-reset emails through Brevo. |
+| `WHATSAPP_APP_SECRET` | Yes | Verifies `X-Hub-Signature-256` on incoming WhatsApp webhooks. |
+| `WHATSAPP_VERIFY_TOKEN` | Yes | Validates the WhatsApp webhook verification challenge. |
+| `WHATSAPP_TOKEN` | Yes | Authenticates outbound WhatsApp Cloud API messages. |
+| `WHATSAPP_PHONE_NUMBER_ID` | Yes | Identifies the WhatsApp phone number used to send messages. |
 
-A complete and interactive API documentation is available through Swagger UI, hosted on Render. It provides detailed information on all available endpoints, including request parameters, response schemas, and authentication requirements.
+<!-- ## API Documentation
 
-**You can access the official Swagger docs at:**
-**https://queue-ease-apis.onrender.com/api-docs**
+The API is documented with Swagger/OpenAPI. Swagger UI is available while the application is running outside the test environment.
 
-## 📝 API Endpoints Overview
+**Swagger UI (live demo):**
+**https://queue-ease-apis.onrender.com/api-docs** *(free tier, may cold-start ~30s)*
 
-The API provides a rich set of RESTful endpoints for managing the queue system's resources. Below is a brief overview of the available resource modules. For detailed endpoints, please refer to the Swagger documentation.
+Local development: `http://localhost:3000/api-docs`
 
-*   **Auth:** Handles user registration and JWT-based authentication (`/api/auth`).
-*   **Organizations:** For creating and managing organizations (`/api/organizations`).
-*   **Services:** For managing the services offered by an organization (`/api/services`).
-*   **Users:** For managing users within an organization (`/api/user`).
-*   **Tickets:** Core endpoints for creating, managing, and tracking customer tickets (`/api/tickets`).
-*   **Metrics & Records:** Endpoints for fetching queue analytics, live booking data, and performance metrics.
+Swagger is disabled when `NODE_ENV=test`, so it does not affect test runs. -->
 
-## ⚙️ Environment Variables
+## API Overview
 
-The following environment variables are required for the application to run.
+All application routes are served under `/api`.
 
-| Variable        | Description                                                                                             | Example                                                              |
-| :-------------- | :------------------------------------------------------------------------------------------------------ | :------------------------------------------------------------------- |
-| `DATABASE_URL`  | The connection string for your PostgreSQL database. Prisma uses this to connect to the database.         | `postgresql://user:password@localhost:5432/mydb?schema=public`       |
-| `PORT`          | The port on which the Express server will run.                                                          | `3000`                                                               |
-| `JWT_SECRET`    | A secret key used to sign and verify JSON Web Tokens (JWTs) for authentication. Make this a long, random string. | `your-super-secret-and-long-jwt-key`                                 |
-| `ML_ENGINE_URL` | The URL for the machine learning engine used for predictions.                                           | `http://your-ml-engine-url.com`                                      |
+- **Auth** — `/api/auth`
+- **Organization** — `/api/org`
+- **Services** — `/api/service`
+- **Users** — `/api/user`
+- **Tickets** — `/api/ticket`
+- **Queue** — `/api/queue`
+- **WhatsApp** — `/api/whatsapp`
+- **Health check** — `/`
 
-## 🤝 Contributing
+See the Swagger documentation for request bodies, role requirements, response schemas, and examples.
 
-Contributions are welcome! Please feel free to open an issue or submit a pull request.
+## 🧪 Testing
 
-1.  Fork the Project
-2.  Create your Feature Branch (`git checkout -b feature/AmazingFeature`)
-3.  Commit your Changes (`git commit -m 'Add some AmazingFeature'`)
-4.  Push to the Branch (`git push origin feature/AmazingFeature`)
-5.  Open a Pull Request
+- **Unit tests** mock Prisma and external services.
+- **Integration tests** use a real PostgreSQL database and Redis and cover exhaustive behavior: DTO validation, guards, the 409/401/403/404 response matrix, mass-assignment stripping, WhatsApp signature verification, `lastMessageId` idempotency, and the crash-retry dedupe window.
+- **End-to-end tests** boot the full `AppModule` and exercise happy-path journeys through Supertest.
 
----
+Integration and end-to-end tests need a `.env.test` file with test database and Redis credentials. The Vitest global setup syncs the test database schema before the suite starts.
+
+## Scripts
+
+| Command | Description |
+| :--- | :--- |
+| `npm run start:dev` | Start the API in watch mode |
+| `npm run build` | Build the production output |
+| `npm run start:prod` | Run the built application |
+| `npm test` | Run unit tests |
+| `npm run test:watch` | Run unit tests in watch mode |
+| `npm run test:e2e` | Run end-to-end tests |
+| `npm run test:cov` | Run tests with coverage |
+| `npm run lint` | Run oxlint |
+| `npm run format` | Format source and test files with Prettier |
+
+## Contributing
+
+Contributions are welcome. For significant changes, open an issue first.
+
+1. Fork the project.
+2. Create a feature branch.
+3. Commit your changes.
+4. Push the branch.
+5. Open a pull request.
+
+## 📄 License
+
+This project is licensed under the [MIT License](LICENSE).

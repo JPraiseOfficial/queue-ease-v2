@@ -4,7 +4,7 @@
   "description": "This is an platform to maintain queue in oranizations, turning waiting time to productive time.",
   "author": "JPraiseOfficial",
   "private": true,
-  "license": "ISC",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "build": "nest build",

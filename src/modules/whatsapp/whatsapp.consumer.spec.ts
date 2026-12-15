@@ -226,7 +226,11 @@ describe('WhatsAppConsumer', () => {
       serviceId: 'service-1',
       name: 'Jane Doe',
     });
-    prisma.ticket.findFirst.mockResolvedValue({ ticketNo: 'GEN-009' });
+    prisma.ticket.findFirst.mockResolvedValue({
+      ticketNo: 'GEN-009',
+      createdAt: new Date('2026-01-01T09:00:00.000Z'),
+    });
+    prisma.ticket.count.mockResolvedValue(3);
     prisma.queueRecord.findUnique.mockResolvedValue({
       totalTicketsDisbursed: 5,
       noOfTicketsServed: 1,
