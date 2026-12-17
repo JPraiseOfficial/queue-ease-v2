@@ -87,12 +87,16 @@ generated/       Generated Prisma client (created by Prisma)
 
    The API runs on the port configured in `.env` (default `3000`).
 
-5. **Build for production**
+5. **Build and run for production**
 
    ```bash
+   npm ci
    npm run build
+   npm run db:migrate
    npm run start:prod
    ```
+
+   `prisma generate` runs automatically on install via the `postinstall` script, so `generated/prisma` is created on fresh clones and CI machines. `DATABASE_URL` must be available in the environment during install/build so Prisma can load its config (a syntactically valid placeholder is fine because generating the client does not connect to the database). Run `npm run db:migrate` once per release to apply pending migrations before starting the app.
 
 ### Required variables
 
@@ -109,16 +113,16 @@ The most important environment variables are listed below; see `.env.example` fo
 | `WHATSAPP_TOKEN` | Yes | Authenticates outbound WhatsApp Cloud API messages. |
 | `WHATSAPP_PHONE_NUMBER_ID` | Yes | Identifies the WhatsApp phone number used to send messages. |
 
-<!-- ## API Documentation
+## API Documentation
 
 The API is documented with Swagger/OpenAPI. Swagger UI is available while the application is running outside the test environment.
 
 **Swagger UI (live demo):**
-**https://queue-ease-apis.onrender.com/api-docs** *(free tier, may cold-start ~30s)*
+**https://queue-ease-v2-production.up.railway.app/api-docs**
 
 Local development: `http://localhost:3000/api-docs`
 
-Swagger is disabled when `NODE_ENV=test`, so it does not affect test runs. -->
+Swagger is disabled when `NODE_ENV=test`, so it does not affect test runs.
 
 ## API Overview
 
@@ -149,6 +153,7 @@ Integration and end-to-end tests need a `.env.test` file with test database and 
 | :--- | :--- |
 | `npm run start:dev` | Start the API in watch mode |
 | `npm run build` | Build the production output |
+| `npm run db:migrate` | Apply pending Prisma migrations to the database |
 | `npm run start:prod` | Run the built application |
 | `npm test` | Run unit tests |
 | `npm run test:watch` | Run unit tests in watch mode |
