@@ -56,21 +56,29 @@ export class OrganizationService {
 
   async updateOrganization(id: string, data: UpdateOrganizationDto) {
     if (data.name) {
-      const existing = await this.prisma.organization.findUnique({
-        where: { name: data.name },
+      const existingName = await this.prisma.organization.findFirst({
+        where: { name: data.name, id: { not: id } },
       });
 
-      if (existing && existing.id !== id) {
+      if (existingName) {
         throw new ConflictException(
           'Organization with this name already exists',
         );
       }
     }
 
-    return this.prisma.organization.update({ where: { id }, data });
-  }
+    if (data.orgCode) {
+      const existingCode = await this.prisma.organization.findFirst({
+        where: { orgCode: data.orgCode, id: { not: id } },
+      });
 
-  async deleteOrganization(id: string): Promise<void> {
-    await this.prisma.organization.delete({ where: { id } });
+      if (existingCode) {
+        throw new ConflictException(
+          'Organization with this code already exists',
+        );
+      }
+    }
+
+    return this.prisma.organization.update({ where: { id }, data });
   }
 }

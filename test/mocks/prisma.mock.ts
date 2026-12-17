@@ -12,6 +12,7 @@ export type PrismaMock = {
   };
   organization: {
     findUnique: MockFn;
+    findFirst: MockFn;
     findMany: MockFn;
     create: MockFn;
     update: MockFn;
@@ -87,6 +88,7 @@ export function createPrismaMock(): PrismaMock {
     },
     organization: {
       findUnique: vi.fn(),
+      findFirst: vi.fn(),
       findMany: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),

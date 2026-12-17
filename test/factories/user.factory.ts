@@ -1,8 +1,15 @@
-import type { Organization, User } from '../../generated/prisma/client.js';
+import type {
+  Organization,
+  Service,
+  User,
+} from '../../generated/prisma/client.js';
 import { UserRole } from '../../generated/prisma/enums.js';
 import { buildOrganization } from './organization.factory.js';
 
-export type UserWithOrganization = User & { organization: Organization };
+export type UserWithOrganization = User & {
+  organization: Organization;
+  service?: Service | null;
+};
 
 export function buildUser(
   overrides: Partial<UserWithOrganization> = {},

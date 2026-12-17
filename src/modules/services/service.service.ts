@@ -64,6 +64,27 @@ export class ServiceService {
 
   async updateService(id: string, orgId: string, data: UpdateServiceDto) {
     await this.getService(id, orgId);
+
+    if (data.code) {
+      const existingCode = await this.prisma.service.findFirst({
+        where: { code: data.code, orgId, id: { not: id } },
+      });
+      if (existingCode) {
+        throw new ConflictException('Service with this code already exists');
+      }
+    }
+
+    if (data.queuePrefix) {
+      const existingPrefix = await this.prisma.service.findFirst({
+        where: { queuePrefix: data.queuePrefix, orgId, id: { not: id } },
+      });
+      if (existingPrefix) {
+        throw new ConflictException(
+          'Service with this queue prefix already exists',
+        );
+      }
+    }
+
     return this.prisma.service.update({ where: { id }, data });
   }
 

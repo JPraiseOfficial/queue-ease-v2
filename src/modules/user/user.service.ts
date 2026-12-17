@@ -133,6 +133,24 @@ export class UserService {
       );
     }
 
+    if (data.serviceId) {
+      const service = await this.prisma.service.findUnique({
+        where: { id: data.serviceId },
+      });
+      if (!service || service.orgId !== target.orgId) {
+        throw new NotFoundException('Service not found for organization!');
+      }
+    }
+
+    if (data.phone) {
+      const existingPhone = await this.prisma.user.findFirst({
+        where: { phone: data.phone, id: { not: id } },
+      });
+      if (existingPhone) {
+        throw new ConflictException('User with this phone already exists!');
+      }
+    }
+
     const updated = await this.prisma.user.update({
       where: { id },
       data,

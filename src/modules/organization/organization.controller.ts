@@ -1,11 +1,4 @@
-import {
-  Body,
-  Controller,
-  Delete,
-  Get,
-  HttpCode,
-  Patch,
-} from '@nestjs/common';
+import { Body, Controller, Get, Patch } from '@nestjs/common';
 import {
   ApiBearerAuth,
   ApiOperation,
@@ -21,7 +14,6 @@ import {
   OrganizationEnvelopeDto,
   OrganizationMutationResponseDto,
 } from './dto/organization-response.dto.js';
-import { MessageResponseDto } from '../../core/swagger/dto/message-response.dto.js';
 import { ApiErrorResponses } from '../../core/swagger/decorators/api-error-responses.decorator.js';
 
 @ApiTags('Organization')
@@ -71,24 +63,5 @@ export class OrganizationController {
       message: 'Organization updated successfully',
       data: await this.organizationService.updateOrganization(orgId, data),
     };
-  }
-
-  @ApiOperation({
-    summary: 'Delete the current organization',
-    description:
-      'Deletes the authenticated user organization. Requires the MANAGER role.',
-  })
-  @ApiResponse({
-    status: 200,
-    description: 'Organization deleted successfully.',
-    type: MessageResponseDto,
-  })
-  @ApiErrorResponses(401, 403, 404)
-  @Roles(UserRole.MANAGER)
-  @Delete('delete')
-  @HttpCode(200)
-  async deleteOrganization(@CurrentUser('orgId') orgId: string) {
-    await this.organizationService.deleteOrganization(orgId);
-    return { status: 'success', message: 'Organization deleted successfully' };
   }
 }

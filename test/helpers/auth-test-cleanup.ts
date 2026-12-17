@@ -38,7 +38,6 @@ export async function cleanupAuthTestData(
   await prisma.liveQueueBooking.deleteMany({
     where: { orgId: { in: orgIds } },
   });
-  await prisma.service.deleteMany({ where: { orgId: { in: orgIds } } });
   await prisma.user.deleteMany({
     where: {
       OR: [
@@ -47,6 +46,7 @@ export async function cleanupAuthTestData(
       ],
     },
   });
+  await prisma.service.deleteMany({ where: { orgId: { in: orgIds } } });
   await prisma.organization.deleteMany({ where: { id: { in: orgIds } } });
   await prisma.passwordResetToken.deleteMany({
     where: { email: { endsWith: options.emailDomain } },

@@ -4,6 +4,7 @@ import {
   IsIn,
   IsOptional,
   IsString,
+  Matches,
   MaxLength,
   MinLength,
 } from 'class-validator';
@@ -39,6 +40,7 @@ export class CreateOrganizationDto {
   })
   @IsOptional()
   @IsString()
+  @Matches(/^([01]\d|2[0-3]):([0-5]\d)$/)
   openingTime?: string | null;
 
   @ApiPropertyOptional({
@@ -48,12 +50,14 @@ export class CreateOrganizationDto {
   })
   @IsOptional()
   @IsString()
+  @Matches(/^([01]\d|2[0-3]):([0-5]\d)$/)
   closingTime?: string | null;
 
   @ApiProperty({
     example: 'QCLINIC1',
     maxLength: 8,
-    description: 'Short unique organization code used by customers to join a queue.',
+    description:
+      'Short unique organization code used by customers to join a queue.',
   })
   @IsString()
   @MaxLength(8)
