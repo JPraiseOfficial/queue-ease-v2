@@ -24,6 +24,8 @@ import { Public } from '../../common/decorators/public.decorator.js';
 import type { EnvConfig } from '../../core/config/configuration.js';
 import { WhatsAppService } from './whatsapp.service.js';
 import { ApiErrorResponseDto } from '../../core/swagger/dto/api-error-response.dto.js';
+import { SkipThrottle } from '@nestjs/throttler';
+import { RATE_LIMIT_SKIP_POLICIES } from '../../core/rate-limit/rate-limit.policies.js';
 
 @ApiTags('WhatsApp')
 @Controller('whatsapp')
@@ -106,6 +108,7 @@ export class WhatsAppController {
   @Post('webhook')
   @Public()
   @HttpCode(200)
+  @SkipThrottle(RATE_LIMIT_SKIP_POLICIES.whatsappWebhook)
   handleWebhook(
     @Headers('x-hub-signature-256') signature: string | undefined,
     @Req() request: RawBodyRequest<Request>,

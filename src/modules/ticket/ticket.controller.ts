@@ -28,6 +28,11 @@ import {
   TicketEnvelopeDto,
 } from './dto/ticket-response.dto.js';
 import { ApiErrorResponses } from '../../core/swagger/decorators/api-error-responses.decorator.js';
+import { Throttle } from '@nestjs/throttler';
+import {
+  RATE_LIMIT_POLICIES,
+  RateLimitTrackers,
+} from '../../core/rate-limit/rate-limit.policies.js';
 
 @ApiTags('Tickets')
 @Controller('ticket')
@@ -48,6 +53,8 @@ export class TicketController {
   @Post('create')
   @Public()
   @HttpCode(201)
+  @Throttle(RATE_LIMIT_POLICIES.ticketCreate.throttle)
+  @RateLimitTrackers(RATE_LIMIT_POLICIES.ticketCreate.trackers)
   async createTicket(@Body() data: CreateTicketDto) {
     return {
       success: true,
@@ -121,6 +128,8 @@ export class TicketController {
   @Post(':orgCode')
   @Public()
   @HttpCode(201)
+  @Throttle(RATE_LIMIT_POLICIES.ticketByOrg.throttle)
+  @RateLimitTrackers(RATE_LIMIT_POLICIES.ticketByOrg.trackers)
   async getOrgServices(@Param() params: OrganizationCodeParamDto) {
     const organization = await this.ticketService.getOrgServices(
       params.orgCode,

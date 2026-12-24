@@ -32,6 +32,11 @@ import {
 } from './dto/auth-response.dto.js';
 import { MessageResponseDto } from '../../core/swagger/dto/message-response.dto.js';
 import { ApiErrorResponses } from '../../core/swagger/decorators/api-error-responses.decorator.js';
+import { Throttle } from '@nestjs/throttler';
+import {
+  RATE_LIMIT_POLICIES,
+  RateLimitTrackers,
+} from '../../core/rate-limit/rate-limit.policies.js';
 
 @ApiTags('Auth')
 @Controller('auth')
@@ -51,6 +56,8 @@ export class AuthController {
   @ApiErrorResponses(400, 409, 500)
   @HttpCode(HttpStatus.CREATED)
   @Public()
+  @Throttle(RATE_LIMIT_POLICIES.signup.throttle)
+  @RateLimitTrackers(RATE_LIMIT_POLICIES.signup.trackers)
   @Post('signup')
   async signup(@Body() dto: SignupDto) {
     const result = await this.authService.signup(dto);
@@ -74,6 +81,8 @@ export class AuthController {
   @ApiErrorResponses(400, 401, 500)
   @HttpCode(HttpStatus.OK)
   @Public()
+  @Throttle(RATE_LIMIT_POLICIES.login.throttle)
+  @RateLimitTrackers(RATE_LIMIT_POLICIES.login.trackers)
   @Post('login')
   async signIn(@Body() dto: LoginDto) {
     const result = await this.authService.login(dto.email, dto.password);
@@ -97,6 +106,8 @@ export class AuthController {
   @ApiErrorResponses(400, 401, 500)
   @HttpCode(HttpStatus.OK)
   @Public()
+  @Throttle(RATE_LIMIT_POLICIES.refresh.throttle)
+  @RateLimitTrackers(RATE_LIMIT_POLICIES.refresh.trackers)
   @Post('refresh')
   async refresh(@Body() dto: RefreshTokenDto) {
     const result = await this.authService.refresh(dto.refreshToken);
@@ -148,6 +159,8 @@ export class AuthController {
   @ApiErrorResponses(400, 404, 500)
   @HttpCode(HttpStatus.OK)
   @Public()
+  @Throttle(RATE_LIMIT_POLICIES.verifyEmail.throttle)
+  @RateLimitTrackers(RATE_LIMIT_POLICIES.verifyEmail.trackers)
   @Get('verify-email')
   async verifyEmail(@Query() query: VerifyEmailDto) {
     const result = await this.authService.verifyEmail(query.token);
@@ -170,6 +183,7 @@ export class AuthController {
   })
   @ApiErrorResponses(400, 401, 404, 500, 503)
   @HttpCode(HttpStatus.OK)
+  @Throttle(RATE_LIMIT_POLICIES.resendVerification.throttle)
   @Post('resend-verification')
   async resendVerification(@CurrentUser('id') userId: string) {
     const result = await this.authService.resendVerificationEmail(userId);
@@ -192,6 +206,8 @@ export class AuthController {
   @ApiErrorResponses(400, 403, 404, 500, 503)
   @HttpCode(HttpStatus.OK)
   @Public()
+  @Throttle(RATE_LIMIT_POLICIES.forgotPassword.throttle)
+  @RateLimitTrackers(RATE_LIMIT_POLICIES.forgotPassword.trackers)
   @Post('forgot-password')
   async forgotPassword(@Body() dto: ForgotPasswordDto) {
     const result = await this.authService.forgotPassword(dto.email);
@@ -220,6 +236,8 @@ export class AuthController {
   @ApiErrorResponses(400, 403, 404, 500)
   @HttpCode(HttpStatus.OK)
   @Public()
+  @Throttle(RATE_LIMIT_POLICIES.resetPassword.throttle)
+  @RateLimitTrackers(RATE_LIMIT_POLICIES.resetPassword.trackers)
   @Post('reset-password')
   async resetPassword(
     @Query('token') token: string,

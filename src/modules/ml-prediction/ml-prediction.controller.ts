@@ -15,6 +15,11 @@ import { CitizenJoinDto, GetPredictionDto } from './dto/get-prediction.dto.js';
 import { MlPredictionService } from './ml-prediction.service.js';
 import { PredictionResponseDto } from './dto/prediction-response.dto.js';
 import { ApiErrorResponses } from '../../core/swagger/decorators/api-error-responses.decorator.js';
+import { Throttle } from '@nestjs/throttler';
+import {
+  RATE_LIMIT_POLICIES,
+  RateLimitTrackers,
+} from '../../core/rate-limit/rate-limit.policies.js';
 
 @ApiTags('Predictions')
 @ApiBearerAuth('bearerAuth')
@@ -35,6 +40,8 @@ export class MlPredictionController {
   @ApiErrorResponses(400, 401, 500, 502)
   @Post('join')
   @HttpCode(201)
+  @Throttle(RATE_LIMIT_POLICIES.predictionJoin.throttle)
+  @RateLimitTrackers(RATE_LIMIT_POLICIES.predictionJoin.trackers)
   async citizenJoinQueue(@Body() data: CitizenJoinDto) {
     const { orgId, ...bookingData } = data;
     return {
