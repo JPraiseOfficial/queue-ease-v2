@@ -1,6 +1,8 @@
 # QueueEase API
 
-QueueEase is a virtual queue management platform designed to eliminate the inconvenience of long physical queues in places such as banks, schools, and other service-oriented organizations. The platform enables organizations to digitize and streamline their queue management processes, allowing customers to join queues remotely through a web link or WhatsApp instead of physically waiting in line. Users can monitor their queue position and estimated waiting time, giving them the flexibility to arrive at the organization when their turn is approaching.
+QueueEase API V2 is a multi-tenant digital queue management backend built with NestJS, designed to help organizations modernize their service delivery by replacing traditional physical queues with an efficient digital queuing system. Organizations can manage staff, services, and customer queues, while customers can conveniently join queues using their devices through the web or WhatsApp, view estimated waiting times, and plan their arrival to minimize unnecessary waiting.
+
+QueueEase API bridges the gap between operational efficiency and customer convenience, making queue management smarter, faster, and more accessible.
 
 ## Features
 
