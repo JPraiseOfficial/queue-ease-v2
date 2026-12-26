@@ -199,6 +199,8 @@ export async function createTicketRecord(
     orgId: string;
     serviceId: string;
     ticketNo: string;
+    name?: string;
+    phone?: string;
     status?: TicketStatusType;
     source?: string;
     handledByUser?: string | null;
@@ -211,8 +213,8 @@ export async function createTicketRecord(
 ): Promise<Ticket> {
   return prisma.ticket.create({
     data: {
-      name: 'QueueEase Customer',
-      phone: uniquePhone(),
+      name: data.name ?? 'QueueEase Customer',
+      phone: data.phone ?? uniquePhone(),
       orgId: data.orgId,
       serviceId: data.serviceId,
       source: data.source ?? 'web',

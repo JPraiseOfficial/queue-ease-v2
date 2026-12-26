@@ -91,6 +91,13 @@ const ROUTE_CASES: RouteCase[] = [
     request: { body: { phone: '08012345678' } },
   },
   {
+    name: 'POST /api/ticket/pending',
+    handler: handlerOf(TicketController, 'getTodayPendingTickets'),
+    controller: TicketController,
+    policyName: 'pendingTickets',
+    request: { body: { phone: '08012345678', name: 'Jane Doe' } },
+  },
+  {
     name: 'POST /api/ticket/:orgCode',
     handler: handlerOf(TicketController, 'getOrgServices'),
     controller: TicketController,
@@ -161,10 +168,10 @@ describe('RateLimit policies', () => {
     '$name uses the $policyName policy',
     async ({ handler, controller, policyName, request }) => {
       const policy: RateLimitPolicy = RATE_LIMIT_POLICIES[policyName];
-      const appliedTrackers = reflector.getAllAndOverride(RATE_LIMIT_TRACKER_KEY, [
-        handler,
-        controller,
-      ]);
+      const appliedTrackers = reflector.getAllAndOverride(
+        RATE_LIMIT_TRACKER_KEY,
+        [handler, controller],
+      );
 
       expect(appliedTrackers).toEqual(policy.trackers);
 
@@ -202,11 +209,9 @@ describe('RateLimit policies', () => {
 
   it('skips both throttlers for the WhatsApp webhook', async () => {
     const handler = handlerOf(WhatsAppController, 'handleWebhook');
-    const { context } = createContext(
-      handler,
-      WhatsAppController,
-      { body: {} },
-    );
+    const { context } = createContext(handler, WhatsAppController, {
+      body: {},
+    });
 
     await expect(guard.canActivate(context)).resolves.toBe(true);
     expect(increment).not.toHaveBeenCalled();

@@ -83,6 +83,13 @@ export const RATE_LIMIT_POLICIES = {
     },
     trackers: ['ip'],
   },
+  pendingTickets: {
+    throttle: {
+      medium: { ttl: TEN_MINUTES, limit: 5 },
+      long: { ttl: ONE_HOUR, limit: 15 },
+    },
+    trackers: ['ip', 'phone'],
+  },
   predictionJoin: {
     throttle: {
       medium: { ttl: TEN_MINUTES, limit: 5 },

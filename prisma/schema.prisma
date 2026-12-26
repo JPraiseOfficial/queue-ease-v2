@@ -102,6 +102,8 @@ model Ticket {
 
   // Partial Index for Pending Tickets
   @@index([orgId, serviceId, createdAt(sort: Asc)], where: raw("status = 'pending'"), map: "idx_org_service_pending_tickets")
+  // Partial Index for Citizen Pending Ticket Lookup
+  @@index([phone, name, createdAt(sort: Asc)], where: raw("status = 'pending'"), map: "idx_ticket_phone_name_pending")
   // Partial Index for Ongoing Tickets
   @@index([orgId, serviceId, createdAt(sort: Asc)], where: raw("status = 'ongoing'"), map: "idx_org_service_ongoing_tickets")
   // Partial Index for Answered Tickets

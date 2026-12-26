@@ -289,6 +289,140 @@ describe('TicketService', () => {
     });
   });
 
+  describe('getTodayPendingTickets', () => {
+    const ticketCreatedAt = new Date('2026-02-03T09:30:00.000Z');
+    const todayCreatedAt = {
+      gte: new Date('2026-02-03T00:00:00.000Z'),
+      lt: new Date('2026-02-04T00:00:00.000Z'),
+    };
+    const pendingRow = (overrides: Record<string, unknown> = {}) => ({
+      id: 'ticket-3',
+      orgId: organization.id,
+      serviceId: primaryService.id,
+      ticketNo: 'GEN-003',
+      status: TicketStatus.PENDING,
+      createdAt: ticketCreatedAt,
+      organization: { name: organization.name },
+      service: { name: primaryService.name, avgTime: primaryService.avgTime },
+      ...overrides,
+    });
+
+    it('returns matching pending tickets with same-day queue position and estimate', async () => {
+      prisma.ticket.findMany.mockResolvedValue([pendingRow()]);
+      prisma.ticket.count.mockResolvedValue(2);
+
+      const result = await service.getTodayPendingTickets({
+        phone: ' 08012345678 ',
+        name: ' Jane Customer ',
+      });
+
+      expect(prisma.ticket.findMany).toHaveBeenCalledWith({
+        where: {
+          phone: '08012345678',
+          name: { equals: 'Jane Customer', mode: 'insensitive' },
+          status: TicketStatus.PENDING,
+          createdAt: todayCreatedAt,
+        },
+        select: {
+          id: true,
+          orgId: true,
+          serviceId: true,
+          ticketNo: true,
+          status: true,
+          createdAt: true,
+          organization: { select: { name: true } },
+          service: { select: { name: true, avgTime: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+      });
+      expect(prisma.ticket.count).toHaveBeenCalledWith({
+        where: {
+          orgId: organization.id,
+          serviceId: primaryService.id,
+          status: TicketStatus.PENDING,
+          createdAt: {
+            gte: new Date('2026-02-03T00:00:00.000Z'),
+            lt: ticketCreatedAt,
+          },
+        },
+      });
+      expect(result).toEqual([
+        {
+          organization: organization.name,
+          service: primaryService.name,
+          ticketNo: 'GEN-003',
+          status: TicketStatus.PENDING,
+          createdAt: ticketCreatedAt,
+          peopleInLine: 2,
+          estimatedWaitTime: 10,
+        },
+      ]);
+    });
+
+    it('calculates each ticket independently using its own creation day', async () => {
+      const older = new Date('2026-02-03T08:00:00.000Z');
+      prisma.ticket.findMany.mockResolvedValue([
+        pendingRow(),
+        pendingRow({
+          id: 'ticket-2',
+          ticketNo: 'GEN-002',
+          createdAt: older,
+          service: { name: otherService.name, avgTime: 7 },
+        }),
+      ]);
+      prisma.ticket.count.mockResolvedValueOnce(2).mockResolvedValueOnce(4);
+
+      const result = await service.getTodayPendingTickets({
+        phone: '08012345678',
+        name: 'Jane Customer',
+      });
+
+      expect(prisma.ticket.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ createdAt: todayCreatedAt }),
+        }),
+      );
+      expect(prisma.ticket.count).toHaveBeenCalledTimes(2);
+      expect(prisma.ticket.count).toHaveBeenNthCalledWith(2, {
+        where: {
+          orgId: organization.id,
+          serviceId: primaryService.id,
+          status: TicketStatus.PENDING,
+          createdAt: {
+            gte: new Date('2026-02-03T00:00:00.000Z'),
+            lt: older,
+          },
+        },
+      });
+      expect(result.map((ticket) => ticket.estimatedWaitTime)).toEqual([
+        10, 28,
+      ]);
+    });
+
+    it('always restricts lookups to pending tickets created today', async () => {
+      prisma.ticket.findMany.mockResolvedValue([]);
+
+      await expect(
+        service.getTodayPendingTickets({
+          phone: '08012345678',
+          name: 'Jane Customer',
+        }),
+      ).resolves.toEqual([]);
+
+      expect(prisma.ticket.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            phone: '08012345678',
+            name: { equals: 'Jane Customer', mode: 'insensitive' },
+            status: TicketStatus.PENDING,
+            createdAt: todayCreatedAt,
+          },
+        }),
+      );
+      expect(prisma.ticket.count).not.toHaveBeenCalled();
+    });
+  });
+
   describe('createTicket', () => {
     it('creates a pending ticket for a service belonging to the organization', async () => {
       const result = await service.createTicket(createTicketData());

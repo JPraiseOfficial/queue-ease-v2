@@ -20,11 +20,13 @@ import type { AuthenticatedUser } from '../../common/types/authenticated-request
 import { UserRole } from '../../../generated/prisma/enums.js';
 import { CompleteTicketDto } from './dto/complete-ticket.dto.js';
 import { CreateTicketDto } from './dto/create-ticket.dto.js';
+import { GetPendingTicketsDto } from './dto/get-pending-tickets.dto.js';
 import { OrganizationCodeParamDto } from './dto/organization-code-param.dto.js';
 import { TicketService } from './ticket.service.js';
 import {
   CreatedTicketEnvelopeDto,
   OrganizationServicesEnvelopeDto,
+  PendingTicketsEnvelopeDto,
   TicketEnvelopeDto,
 } from './dto/ticket-response.dto.js';
 import { ApiErrorResponses } from '../../core/swagger/decorators/api-error-responses.decorator.js';
@@ -59,6 +61,29 @@ export class TicketController {
     return {
       success: true,
       data: await this.ticketService.createTicket(data),
+    };
+  }
+
+  @ApiOperation({
+    summary: 'Look up today’s pending tickets for a customer',
+    description:
+      'Public lookup that returns today’s pending tickets matching the customer phone number and name, with live queue position and estimated wait time.',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Pending tickets retrieved successfully.',
+    type: PendingTicketsEnvelopeDto,
+  })
+  @ApiErrorResponses(400, 429, 500)
+  @Post('pending')
+  @Public()
+  @HttpCode(200)
+  @Throttle(RATE_LIMIT_POLICIES.pendingTickets.throttle)
+  @RateLimitTrackers(RATE_LIMIT_POLICIES.pendingTickets.trackers)
+  async getTodayPendingTickets(@Body() data: GetPendingTicketsDto) {
+    return {
+      success: true,
+      data: await this.ticketService.getTodayPendingTickets(data),
     };
   }
 

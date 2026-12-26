@@ -123,6 +123,45 @@ export class CreatedTicketEnvelopeDto {
   data!: CreatedTicketResponseDto;
 }
 
+export class PendingTicketResponseDto {
+  @ApiProperty({ example: 'QueueEase Clinic' })
+  organization!: string;
+
+  @ApiProperty({ example: 'General Consultation' })
+  service!: string;
+
+  @ApiProperty({ example: 'GEN-003' })
+  ticketNo!: string;
+
+  @ApiProperty({ example: 'pending', enum: TICKET_STATUS_VALUES })
+  status!: string;
+
+  @ApiProperty({ example: '2026-01-01T09:00:00.000Z', format: 'date-time' })
+  createdAt!: string;
+
+  @ApiProperty({
+    example: 2,
+    description:
+      'Number of pending tickets ahead in the same organization and service on the same UTC day.',
+  })
+  peopleInLine!: number;
+
+  @ApiProperty({
+    example: 10,
+    description:
+      'Estimated wait in minutes (peopleInLine × service average time).',
+  })
+  estimatedWaitTime!: number;
+}
+
+export class PendingTicketsEnvelopeDto {
+  @ApiProperty({ example: true, enum: [true] })
+  success!: true;
+
+  @ApiProperty({ type: () => [PendingTicketResponseDto] })
+  data!: PendingTicketResponseDto[];
+}
+
 export class OrganizationServicesEnvelopeDto {
   @ApiProperty({ example: true, enum: [true] })
   success!: true;

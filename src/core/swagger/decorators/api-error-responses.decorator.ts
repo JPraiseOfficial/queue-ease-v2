@@ -7,6 +7,7 @@ const ERROR_DESCRIPTIONS: Record<number, string> = {
   401: 'Missing, invalid, or expired access token.',
   403: 'Authenticated, but the user does not have the required role or access to this resource.',
   404: 'The requested resource was not found.',
+  429: 'Too many requests. Retry after the period indicated by the Retry-After header.',
   409: 'A record with the same unique value already exists.',
   422: 'The requested ticket state transition is not allowed.',
   500: 'Unexpected server error.',

@@ -7,11 +7,12 @@ QueueEase is a virtual queue management platform designed to eliminate the incon
 - **Organizations and services:** Create and manage organizations, services, departments, opening schedules, queue prefixes, and daily capacity.
 - **Users and roles:** Manage `MANAGER`, `ADMIN`, and `STAFF` users with role-based access control.
 - **Authentication:** Email/password signup with verification, JWT access tokens, rotating refresh tokens with family-based reuse detection, email verification (with resend), password reset, and authenticated password change.
-- **Ticketing:** Public ticket creation, atomic compare-and-swap “serve next” ticket claiming so two staff never pick the same ticket, completion/no-show handling, and daily queue records.
+- **Ticketing:** Public ticket creation, today’s pending-ticket lookup with queue position and estimated wait, atomic compare-and-swap “serve next” ticket claiming so two staff never pick the same ticket, completion/no-show handling, and daily queue records.
+- **Rate limiting:** Dual-window, Redis-backed throttling with per-route limits, independent IP and hashed email/phone buckets, `429`/`Retry-After` responses, and webhook exemptions.
 - **Live queue tracking:** Per-service and organization-wide queue status, waiting counts, active queues, and recent completed tickets.
 - **Queue analytics:** Daily totals for tickets disbursed, served, no-shows, and average wait times.
 - **Transactional email:** Verification and password-reset emails sent through Brevo with BullMQ retries and exponential backoff.
-- **WhatsApp bot:** Meta WhatsApp Cloud API webhook handling, signature verification, Redis-backed conversation sessions, BullMQ message processing, and `lastMessageId`-based idempotency.
+- **WhatsApp bot:** Meta WhatsApp Cloud API webhook handling, signature verification, Redis-backed conversation sessions, BullMQ message processing, queue joining, today’s pending-ticket lookup, and `lastMessageId`-based idempotency.
 - **API documentation:** Interactive Swagger/OpenAPI docs generated from the NestJS controllers and DTOs.
 - **Testing:** Vitest unit tests plus PostgreSQL/Redis-backed integration and end-to-end tests with Supertest.
 
@@ -22,7 +23,8 @@ QueueEase is a virtual queue management platform designed to eliminate the incon
 - **Express** — HTTP adapter
 - **Prisma** — ORM and migrations
 - **PostgreSQL** — primary database
-- **Redis + BullMQ** — queues, retries, and WhatsApp session storage
+- **Redis + BullMQ** — queues, retries, WhatsApp session storage, and distributed rate-limit counters
+- **@nestjs/throttler** — global and per-route rate limiting
 - **JWT** — access and refresh tokens
 - **bcryptjs** — password hashing
 - **class-validator / class-transformer** — request validation and transformation

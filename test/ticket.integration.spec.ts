@@ -331,6 +331,130 @@ describe('Ticket integration', () => {
     });
   });
 
+  describe('pending ticket lookup route', () => {
+    it('returns matching pending tickets with queue position and estimated wait', async () => {
+      const fixture = await buildFixture({
+        avgTime: 5,
+        withSecondService: true,
+      });
+      const base = startOfUtcDay(new Date());
+      const targetCreatedAt = new Date(base.getTime() + 3 * 60 * 60_000);
+      const previousDay = new Date(base.getTime() - 24 * 60 * 60_000);
+
+      await createTicketRecord(prisma, {
+        orgId: fixture.organization.id,
+        serviceId: fixture.service.id,
+        ticketNo: 'PRI-001',
+        name: 'Other Customer',
+        phone: '08000000001',
+        createdAt: new Date(base.getTime() + 1 * 60 * 60_000),
+      });
+      await createTicketRecord(prisma, {
+        orgId: fixture.organization.id,
+        serviceId: fixture.service.id,
+        ticketNo: 'PRI-002',
+        name: 'Another Customer',
+        phone: '08000000002',
+        createdAt: new Date(base.getTime() + 2 * 60 * 60_000),
+      });
+      await createTicketRecord(prisma, {
+        orgId: fixture.organization.id,
+        serviceId: fixture.service.id,
+        ticketNo: 'PRI-003',
+        name: 'Ongoing Customer',
+        phone: '08000000003',
+        status: TicketStatus.ONGOING,
+        handledByUser: fixture.staff.id,
+        handledAt: targetCreatedAt,
+        createdAt: new Date(base.getTime() + 30 * 60_000),
+      });
+      await createTicketRecord(prisma, {
+        orgId: fixture.organization.id,
+        serviceId: fixture.secondService!.id,
+        ticketNo: 'SEC-001',
+        name: 'Second Service Customer',
+        phone: '08000000004',
+        createdAt: new Date(base.getTime() + 30 * 60_000),
+      });
+      await createTicketRecord(prisma, {
+        orgId: fixture.organization.id,
+        serviceId: fixture.service.id,
+        ticketNo: 'PRI-004',
+        name: 'Jane Doe',
+        phone: '08012345678',
+        createdAt: targetCreatedAt,
+      });
+      await createTicketRecord(prisma, {
+        orgId: fixture.organization.id,
+        serviceId: fixture.service.id,
+        ticketNo: 'PRI-005',
+        name: 'Jane Doe',
+        phone: '08012345678',
+        status: TicketStatus.COMPLETED,
+        completedAt: new Date(base.getTime() + 4 * 60 * 60_000),
+        createdAt: new Date(base.getTime() + 4 * 60 * 60_000),
+      });
+      await createTicketRecord(prisma, {
+        orgId: fixture.organization.id,
+        serviceId: fixture.service.id,
+        ticketNo: 'PRI-006',
+        name: 'Jane Doe',
+        phone: '08012345678',
+        createdAt: new Date(previousDay.getTime() + 2 * 60 * 60_000),
+      });
+
+      const response = await request(server)
+        .post('/api/ticket/pending')
+        .send({ phone: '08012345678', name: ' jane doe ' })
+        .expect(200);
+
+      expect(response.body.success).toBe(true);
+      expect(response.body.data).toEqual([
+        {
+          organization: fixture.organization.name,
+          service: fixture.service.name,
+          ticketNo: 'PRI-004',
+          status: TicketStatus.PENDING,
+          createdAt: targetCreatedAt.toISOString(),
+          peopleInLine: 2,
+          estimatedWaitTime: 10,
+        },
+      ]);
+    });
+
+    it('returns an empty list for unmatched or non-pending customers', async () => {
+      const fixture = await buildFixture();
+
+      await createTicketRecord(prisma, {
+        orgId: fixture.organization.id,
+        serviceId: fixture.service.id,
+        ticketNo: 'PRI-001',
+        name: 'Completed Customer',
+        phone: '08012345678',
+        status: TicketStatus.COMPLETED,
+        completedAt: new Date(),
+      });
+
+      const response = await request(server)
+        .post('/api/ticket/pending')
+        .send({ phone: '08012345678', name: 'Completed Customer' })
+        .expect(200);
+
+      expect(response.body).toEqual({ success: true, data: [] });
+    });
+
+    it('rejects missing phone or name with 400', async () => {
+      await request(server)
+        .post('/api/ticket/pending')
+        .send({ phone: '08012345678' })
+        .expect(400);
+      await request(server)
+        .post('/api/ticket/pending')
+        .send({ name: 'Jane Doe' })
+        .expect(400);
+    });
+  });
+
   describe('serve-next route', () => {
     it('rejects a request without an access token and modifies no ticket', async () => {
       const fixture = await buildFixture();

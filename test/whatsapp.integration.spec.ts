@@ -121,6 +121,11 @@ describe('WhatsApp integration', () => {
 
     await processMessage('hi');
     await expect(sessionService.get(phone)).resolves.toMatchObject({
+      step: 'main_menu',
+    });
+
+    await processMessage('1');
+    await expect(sessionService.get(phone)).resolves.toMatchObject({
       step: 'select_org',
     });
 
@@ -169,7 +174,7 @@ describe('WhatsApp integration', () => {
     expect(queueRecord?.totalTicketsDisbursed).toBe(1);
 
     await expect(sessionService.get(phone)).resolves.toMatchObject({
-      step: 'awaiting_org',
+      step: 'main_menu',
       lastMessageId: confirmationMessageId,
     });
     expect(sendMessage).toHaveBeenLastCalledWith(
@@ -179,7 +184,7 @@ describe('WhatsApp integration', () => {
     );
     // The confirmation is only sent after the session has been persisted.
     expect(sessionsAtSend.at(-1)).toMatchObject({
-      step: 'awaiting_org',
+      step: 'main_menu',
       lastMessageId: confirmationMessageId,
     });
   });
@@ -256,8 +261,103 @@ describe('WhatsApp integration', () => {
       'phone-number-id',
     );
     await expect(sessionService.get(phone)).resolves.toMatchObject({
-      step: 'awaiting_org',
+      step: 'main_menu',
       lastMessageId: confirmationMessageId,
+    });
+  });
+
+  it('lists today’s pending tickets for the WhatsApp phone and entered name', async () => {
+    const fixture = await buildFixture();
+    const now = Date.now();
+    const targetCreatedAt = new Date(now - 3 * 60_000);
+
+    await createTicketRecord(prisma, {
+      orgId: fixture.organization.id,
+      serviceId: fixture.service.id,
+      ticketNo: 'PRI-001',
+      name: 'Someone Else',
+      phone: '2348000000001',
+      createdAt: new Date(now - 5 * 60_000),
+    });
+    await createTicketRecord(prisma, {
+      orgId: fixture.organization.id,
+      serviceId: fixture.service.id,
+      ticketNo: 'PRI-002',
+      name: 'Ongoing Customer',
+      phone: '2348000000002',
+      status: TicketStatus.ONGOING,
+      handledByUser: fixture.staff.id,
+      handledAt: targetCreatedAt,
+      createdAt: new Date(now - 4 * 60_000),
+    });
+    await createTicketRecord(prisma, {
+      orgId: fixture.organization.id,
+      serviceId: fixture.service.id,
+      ticketNo: 'PRI-003',
+      name: 'Jane Doe',
+      phone,
+      createdAt: targetCreatedAt,
+    });
+    await createTicketRecord(prisma, {
+      orgId: fixture.organization.id,
+      serviceId: fixture.service.id,
+      ticketNo: 'PRI-004',
+      name: 'Jane Doe',
+      phone,
+      status: TicketStatus.COMPLETED,
+      completedAt: new Date(now - 1 * 60_000),
+      createdAt: new Date(now - 2 * 60_000),
+    });
+    await createTicketRecord(prisma, {
+      orgId: fixture.organization.id,
+      serviceId: fixture.service.id,
+      ticketNo: 'PRI-005',
+      name: 'Jane Doe',
+      phone,
+      createdAt: new Date(now - 24 * 60 * 60_000),
+    });
+
+    await processMessage('hi');
+    await processMessage('2');
+    await expect(sessionService.get(phone)).resolves.toMatchObject({
+      step: 'enter_pending_name',
+    });
+
+    await processMessage('  jane doe  ');
+
+    expect(sendMessage).toHaveBeenLastCalledWith(
+      phone,
+      expect.stringContaining('PRI-003'),
+      'phone-number-id',
+    );
+    const reply = sendMessage.mock.calls.at(-1)?.[1] as string;
+    expect(reply).toContain('PRI-003');
+    expect(reply).toContain(fixture.organization.name);
+    expect(reply).toContain(fixture.service.name);
+    expect(reply).toContain('*Status:* pending');
+    expect(reply).toContain('*People in line:* 1');
+    expect(reply).toContain('*Estimated wait:* 5 mins');
+    expect(reply).not.toContain('PRI-001');
+    expect(reply).not.toContain('PRI-002');
+    expect(reply).not.toContain('PRI-004');
+    expect(reply).not.toContain('PRI-005');
+    await expect(sessionService.get(phone)).resolves.toMatchObject({
+      step: 'main_menu',
+    });
+  });
+
+  it('replies with an empty state when no pending tickets exist today', async () => {
+    await processMessage('hi');
+    await processMessage('2');
+    await processMessage('Jane Doe');
+
+    expect(sendMessage).toHaveBeenLastCalledWith(
+      phone,
+      expect.stringContaining('You have no pending tickets for today.'),
+      'phone-number-id',
+    );
+    await expect(sessionService.get(phone)).resolves.toMatchObject({
+      step: 'main_menu',
     });
   });
 });

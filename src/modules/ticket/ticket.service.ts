@@ -9,7 +9,12 @@ import type { AuthenticatedUser } from '../../common/types/authenticated-request
 import { MlPredictionService } from '../ml-prediction/ml-prediction.service.js';
 import { CompleteTicketDto } from './dto/complete-ticket.dto.js';
 import { CreateTicketDto } from './dto/create-ticket.dto.js';
+import { GetPendingTicketsDto } from './dto/get-pending-tickets.dto.js';
 import { TicketStatus } from '../../common/enums/ticket-status.enum.js';
+import type {
+  PendingTicketRow,
+  PendingTicketSummary,
+} from './ticket.interface.js';
 
 @Injectable()
 export class TicketService {
@@ -121,6 +126,75 @@ export class TicketService {
           ? prediction.estimatedWaitRawMinutes
           : service.avgTime * peopleInLine,
     };
+  }
+
+  async getTodayPendingTickets(
+    data: GetPendingTicketsDto,
+  ): Promise<PendingTicketSummary[]> {
+    const phone = data.phone.trim();
+    const name = data.name.trim();
+    const now = new Date();
+
+    const tickets = await this.prisma.ticket.findMany({
+      where: {
+        phone,
+        name: { equals: name, mode: 'insensitive' as const },
+        status: TicketStatus.PENDING,
+        createdAt: {
+          gte: this.startOfUtcDay(now),
+          lt: this.startOfNextUtcDay(now),
+        },
+      },
+      select: {
+        id: true,
+        orgId: true,
+        serviceId: true,
+        ticketNo: true,
+        status: true,
+        createdAt: true,
+        organization: { select: { name: true } },
+        service: { select: { name: true, avgTime: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    return Promise.all(
+      tickets.map(async (ticket: PendingTicketRow) => {
+        const peopleInLine = await this.prisma.ticket.count({
+          where: {
+            orgId: ticket.orgId,
+            serviceId: ticket.serviceId,
+            status: TicketStatus.PENDING,
+            createdAt: {
+              gte: this.startOfUtcDay(ticket.createdAt),
+              lt: ticket.createdAt,
+            },
+          },
+        });
+
+        return {
+          organization: ticket.organization.name,
+          service: ticket.service.name,
+          ticketNo: ticket.ticketNo,
+          status: ticket.status,
+          createdAt: ticket.createdAt,
+          peopleInLine,
+          estimatedWaitTime: peopleInLine * ticket.service.avgTime,
+        };
+      }),
+    );
+  }
+
+  private startOfUtcDay(date: Date): Date {
+    const day = new Date(date);
+    day.setUTCHours(0, 0, 0, 0);
+    return day;
+  }
+
+  private startOfNextUtcDay(date: Date): Date {
+    const day = this.startOfUtcDay(date);
+    day.setUTCDate(day.getUTCDate() + 1);
+    return day;
   }
 
   async serveNext(user: AuthenticatedUser) {

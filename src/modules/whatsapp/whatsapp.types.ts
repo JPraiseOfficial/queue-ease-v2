@@ -1,5 +1,11 @@
 export type WhatsAppSessionStep =
-  'awaiting_org' | 'select_org' | 'select_service' | 'enter_name' | 'confirm';
+  | 'main_menu'
+  | 'awaiting_org'
+  | 'select_org'
+  | 'select_service'
+  | 'enter_name'
+  | 'enter_pending_name'
+  | 'confirm';
 
 export type WhatsAppSession = {
   step: WhatsAppSessionStep;

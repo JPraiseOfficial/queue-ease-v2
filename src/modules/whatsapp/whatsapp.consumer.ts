@@ -10,6 +10,7 @@ import { WhatsAppSessionService } from './whatsapp-session.service.js';
 import type {
   WhatsAppIncomingJobData,
   WhatsAppSession,
+  WhatsAppSessionStep,
 } from './whatsapp.types.js';
 import { WhatsAppService } from './whatsapp.service.js';
 
@@ -23,6 +24,13 @@ type TicketSelection = {
   serviceId: string;
   name: string;
 };
+
+const GREETING_KEYWORDS = ['hi', 'hello', 'hey', 'start', 'queue'];
+const MAIN_MENU_PROMPT = `Please, select a service:
+1. Join a queue
+2. Check pending tickets`;
+const MAIN_MENU_REPLY = MAIN_MENU_PROMPT;
+const PENDING_NAME_PROMPT = 'Please enter your full name:';
 
 @Processor(QUEUE_NAMES.WHATSAPP)
 export class WhatsAppConsumer extends WorkerHost {
@@ -41,7 +49,7 @@ export class WhatsAppConsumer extends WorkerHost {
     const { from, messageId, phoneNumberId } = job.data;
     const storedSession = await this.sessionService.get(from);
     const session: WhatsAppSession = storedSession ?? {
-      step: 'awaiting_org',
+      step: 'main_menu',
     };
 
     if (session.lastMessageId === messageId) {
@@ -68,20 +76,109 @@ export class WhatsAppConsumer extends WorkerHost {
     data: WhatsAppIncomingJobData,
   ): Promise<{ session: WhatsAppSession; reply: string }> {
     const text = data.text;
-    const normalized = text.toLowerCase();
+    const normalized = text.trim().toLowerCase();
 
-    if (
-      !text ||
-      ['hi', 'hello', 'hey', 'start', 'queue'].includes(normalized)
-    ) {
+    if (!text || GREETING_KEYWORDS.includes(normalized)) {
+      return this.mainMenuSessionReply();
+    }
+
+    const step = session.step === 'awaiting_org' ? 'main_menu' : session.step;
+
+    if (step === 'main_menu') {
+      return this.handleMainMenu(normalized);
+    }
+
+    if (step === 'enter_pending_name') {
+      return this.handlePendingTickets(data, text.trim());
+    }
+
+    return this.handleJoinFlow(step, session, data, normalized);
+  }
+
+  private mainMenuSessionReply(): {
+    session: WhatsAppSession;
+    reply: string;
+  } {
+    return {
+      session: { step: 'main_menu' },
+      reply: MAIN_MENU_REPLY,
+    };
+  }
+
+  private handleMainMenu(normalized: string): {
+    session: WhatsAppSession;
+    reply: string;
+  } {
+    if (normalized === '1') {
       return {
         session: { step: 'select_org' },
-        reply:
-          'Welcome to QueueEase! \nPlease reply with an Organization Code to join the queue',
+        reply: 'Please reply with an Organization Code to join the queue',
       };
     }
 
-    const step = session.step === 'awaiting_org' ? 'select_org' : session.step;
+    if (normalized === '2') {
+      return {
+        session: { step: 'enter_pending_name' },
+        reply: PENDING_NAME_PROMPT,
+      };
+    }
+
+    return {
+      session: { step: 'main_menu' },
+      reply: `Invalid selection.\n\n${MAIN_MENU_PROMPT}`,
+    };
+  }
+
+  private async handlePendingTickets(
+    data: WhatsAppIncomingJobData,
+    name: string,
+  ): Promise<{ session: WhatsAppSession; reply: string }> {
+    if (!name) {
+      return {
+        session: { step: 'enter_pending_name' },
+        reply: PENDING_NAME_PROMPT,
+      };
+    }
+
+    const tickets = await this.ticketService.getTodayPendingTickets({
+      phone: data.from,
+      name,
+    });
+
+    if (tickets.length === 0) {
+      return {
+        session: { step: 'main_menu' },
+        reply: `You have no pending tickets for today.\n\n${MAIN_MENU_PROMPT}`,
+      };
+    }
+
+    const list = tickets
+      .map((ticket, index) =>
+        [
+          `${index + 1}. 🎫 *Ticket Number:* ${ticket.ticketNo}`,
+          `🏢 *Organization:* ${ticket.organization}`,
+          `🧾 *Service:* ${ticket.service}`,
+          `📌 *Status:* ${ticket.status}`,
+          `📍 *People in line:* ${ticket.peopleInLine}`,
+          `⏱️ *Estimated wait:* ${ticket.estimatedWaitTime} mins`,
+          `🕒 *Created:* ${new Date(ticket.createdAt).toISOString()}`,
+        ].join('\n'),
+      )
+      .join('\n\n');
+
+    return {
+      session: { step: 'main_menu' },
+      reply: `Here are your pending tickets for today:\n\n${list}\n\n${MAIN_MENU_PROMPT}`,
+    };
+  }
+
+  private async handleJoinFlow(
+    step: WhatsAppSessionStep,
+    session: WhatsAppSession,
+    data: WhatsAppIncomingJobData,
+    normalized: string,
+  ): Promise<{ session: WhatsAppSession; reply: string }> {
+    const text = data.text;
 
     if (step === 'select_org') {
       let org: Awaited<ReturnType<TicketService['getOrgServices']>>;
@@ -118,17 +215,13 @@ export class WhatsAppConsumer extends WorkerHost {
     if (step === 'select_service') {
       if (normalized === 'cancel') {
         return {
-          session: { step: 'awaiting_org' },
-          reply:
-            'You have successfully cancelled this session. Reply *Hi* to start again.',
+          session: { step: 'main_menu' },
+          reply: `You have successfully cancelled this session.\n\n${MAIN_MENU_PROMPT}`,
         };
       }
 
       if (!session.orgId) {
-        return {
-          session: { step: 'awaiting_org' },
-          reply: 'Session expired. Reply *Hi* to start again.',
-        };
+        return this.mainMenuSessionReply();
       }
 
       const services = await this.ticketService.getServicesForOrganization(
@@ -181,21 +274,18 @@ export class WhatsAppConsumer extends WorkerHost {
         });
 
         return {
-          session: { step: 'awaiting_org' },
-          reply: `✅ You have successfully joined the queue!\n\n🎫 *Ticket Number:* ${ticket.ticketNo}\n📍 *Position:* ${ticket.peopleInLine + 1}\n\nWe will notify you when it's your turn. Thank you!`,
+          session: { step: 'main_menu' },
+          reply: `✅ You have successfully joined the queue!\n\n🎫 *Ticket Number:* ${ticket.ticketNo}\n📍 *Position:* ${ticket.peopleInLine + 1}\n\nWe will notify you when it's your turn. Thank you!\n\n${MAIN_MENU_PROMPT}`,
         };
       }
 
       return {
-        session: { step: 'awaiting_org' },
-        reply: 'Queue joining cancelled. Reply *Hi* to start again.',
+        session: { step: 'main_menu' },
+        reply: `Queue joining cancelled.\n\n${MAIN_MENU_PROMPT}`,
       };
     }
 
-    return {
-      session,
-      reply: 'Reply *Hi* to join a queue. 👋',
-    };
+    return this.mainMenuSessionReply();
   }
 
   private async createOrReuseTicket(
